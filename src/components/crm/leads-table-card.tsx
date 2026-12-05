@@ -1,0 +1,486 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  RiCalendarCheckLine,
+  RiMapPinLine,
+  RiMore2Fill,
+  RiPhoneLine,
+} from "@remixicon/react";
+import {
+  flexRender,
+  getCoreRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
+import type { ColumnDef, PaginationState, SortingState } from "@tanstack/react-table";
+import { Avatar } from "@/components/base/avatar/avatar";
+import { Chip } from "@/components/base/badges/chip";
+import { Button } from "@/components/base/buttons/button";
+import {
+  Dropdown,
+  DropdownGroup,
+  DropdownItem,
+  DropdownPopover,
+  DropdownTrigger,
+} from "@/components/base/dropdown/dropdown";
+import { Pagination } from "@/components/base/pagination/pagination";
+import { SearchField } from "@/components/base/search-field/search-field";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/base/segmented-control/segmented-control";
+import { Select, SelectItem } from "@/components/base/select/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@/components/base/table/table";
+import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
+import {
+  QUALIFICATION_CONFIG,
+  SOURCE_CONFIG,
+  STAGE_CONFIG,
+  VISIT_STATUS_CONFIG,
+  type Lead,
+  type LeadSource,
+  type LeadStage,
+  type QualificationStatus,
+} from "@/data/crm-data";
+import { cx } from "@/utils/cx";
+
+const STAGE_FILTERS: ("All" | LeadStage)[] = [
+  "All",
+  "New",
+  "Contacted",
+  "Qualified",
+  "Visit Scheduled",
+  "Visit Done",
+  "Booked",
+  "Not Interested",
+];
+
+const SOURCES: ("All" | LeadSource)[] = [
+  "All",
+  "Meta Ads",
+  "Google Ads",
+  "Housing.com",
+  "Magicbricks",
+  "99acres",
+  "Website",
+  "Referral",
+];
+
+const QUALIFICATIONS: ("All" | QualificationStatus)[] = [
+  "All",
+  "Hot",
+  "Warm",
+  "Cold",
+  "Pending",
+];
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)[0]
+    ?.slice(0, 2)
+    .toUpperCase() ?? "LD";
+}
+
+export function LeadsTableCard({
+  leads,
+  stageFilter,
+  onStageFilterChange,
+  onSelectLead,
+  onChangeStage,
+  onLogCall,
+  className,
+}: {
+  leads: Lead[];
+  stageFilter: "All" | LeadStage;
+  onStageFilterChange: (stage: "All" | LeadStage) => void;
+  onSelectLead: (lead: Lead) => void;
+  onChangeStage: (leadId: string, nextStage: LeadStage) => void;
+  onLogCall: (lead: Lead) => void;
+  className?: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<"All" | LeadSource>("All");
+  const [qualFilter, setQualFilter] = useState<"All" | QualificationStatus>("All");
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 6,
+  });
+
+  const filteredLeads = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return leads.filter((lead) => {
+      if (stageFilter !== "All" && lead.stage !== stageFilter) return false;
+      if (sourceFilter !== "All" && lead.source !== sourceFilter) return false;
+      if (qualFilter !== "All" && lead.qualification !== qualFilter) return false;
+      if (q) {
+        const match =
+          lead.name.toLowerCase().includes(q) ||
+          lead.phone.toLowerCase().includes(q) ||
+          lead.project.toLowerCase().includes(q) ||
+          lead.city.toLowerCase().includes(q) ||
+          lead.id.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [leads, search, stageFilter, sourceFilter, qualFilter]);
+
+  const columns = useMemo<ColumnDef<Lead>[]>(
+    () => [
+      {
+        accessorKey: "name",
+        header: "Lead",
+        cell: ({ row }) => {
+          const lead = row.original;
+          return (
+            <button
+              type="button"
+              onClick={() => onSelectLead(lead)}
+              className="flex cursor-pointer items-center gap-2.5 text-start"
+            >
+              <Avatar
+                size="sm"
+                color={lead.avatarColor}
+                initials={getInitials(lead.name)}
+              />
+              <div className="min-w-0">
+                <p className="truncate text-body-medium text-text-primary hover:underline">
+                  {lead.name}
+                </p>
+                <p className="truncate text-caption-1-regular text-text-tertiary">
+                  {lead.phone} · {lead.city}
+                </p>
+              </div>
+            </button>
+          );
+        },
+      },
+      {
+        accessorKey: "project",
+        header: "Project & Plot",
+        cell: ({ row }) => {
+          const lead = row.original;
+          return (
+            <div className="min-w-0">
+              <p className="truncate text-body-medium text-text-primary">{lead.project}</p>
+              <p className="truncate text-caption-1-regular text-text-tertiary">
+                {lead.plotSize}
+              </p>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "source",
+        header: "Source",
+        cell: ({ row }) => (
+          <Chip variant="subtle" color={SOURCE_CONFIG[row.original.source]}>
+            {row.original.source}
+          </Chip>
+        ),
+      },
+      {
+        accessorKey: "stage",
+        header: "Stage",
+        cell: ({ row }) => {
+          const config = STAGE_CONFIG[row.original.stage];
+          return (
+            <Chip variant="bold" color={config.chipColor}>
+              {config.label}
+            </Chip>
+          );
+        },
+      },
+      {
+        accessorKey: "qualification",
+        header: "Qual.",
+        cell: ({ row }) => {
+          const q = QUALIFICATION_CONFIG[row.original.qualification];
+          return (
+            <Chip variant="caption" color={q.chipColor}>
+              {q.label}
+            </Chip>
+          );
+        },
+      },
+      {
+        accessorKey: "nextFollowUp",
+        header: "Site Visit / Follow-up",
+        cell: ({ row }) => {
+          const lead = row.original;
+          if (lead.siteVisit.status === "Scheduled" || lead.siteVisit.status === "Rescheduled") {
+            return (
+              <div className="flex flex-col gap-0.5">
+                <span className="inline-flex items-center gap-1 text-caption-1-medium text-text-primary">
+                  <RiMapPinLine className="size-3.5 text-status-orange-text" aria-hidden />
+                  {lead.siteVisit.date}
+                </span>
+                <span className="text-caption-1-regular text-text-tertiary">
+                  {lead.siteVisit.time} ({lead.siteVisit.status})
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div className="flex flex-col gap-0.5">
+              <span
+                className={cx(
+                  "text-caption-1-medium",
+                  lead.followUpUrgency === "Overdue"
+                    ? "text-status-rose-text"
+                    : lead.followUpUrgency === "Due Today"
+                      ? "text-status-orange-text"
+                      : "text-text-secondary",
+                )}
+              >
+                {lead.nextFollowUp}
+              </span>
+              <span className="text-caption-1-regular text-text-tertiary">
+                {lead.lastCallOutcome}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const lead = row.original;
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                iconOnly
+                size="small"
+                variant="ghost"
+                leadingIcon={RiPhoneLine}
+                aria-label={`Log call for ${lead.name}`}
+                title="Log call / Update status"
+                onClick={() => onLogCall(lead)}
+              />
+              <Dropdown>
+                <DropdownTrigger
+                  aria-label={`Actions for ${lead.name}`}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-primary-hover hover:text-text-primary"
+                >
+                  <RiMore2Fill className="size-4" aria-hidden />
+                </DropdownTrigger>
+                <DropdownPopover placement="bottom end" aria-label={`Actions for ${lead.name}`}>
+                  <DropdownGroup>
+                    <DropdownItem onSelect={() => onSelectLead(lead)}>
+                      <RiCalendarCheckLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                      <span>Update call &amp; site visit</span>
+                    </DropdownItem>
+                    {lead.stage !== "Qualified" && (
+                      <DropdownItem onSelect={() => onChangeStage(lead.id, "Qualified")}>
+                        <span>Mark Qualified</span>
+                      </DropdownItem>
+                    )}
+                    {lead.stage !== "Visit Scheduled" && (
+                      <DropdownItem onSelect={() => onChangeStage(lead.id, "Visit Scheduled")}>
+                        <span>Mark Visit Scheduled</span>
+                      </DropdownItem>
+                    )}
+                    {lead.stage !== "Visit Done" && (
+                      <DropdownItem onSelect={() => onChangeStage(lead.id, "Visit Done")}>
+                        <span>Mark Visit Done</span>
+                      </DropdownItem>
+                    )}
+                    {lead.stage !== "Not Interested" && (
+                      <DropdownItem onSelect={() => onChangeStage(lead.id, "Not Interested")}>
+                        <span className="text-status-rose-text">Mark Not Interested</span>
+                      </DropdownItem>
+                    )}
+                  </DropdownGroup>
+                </DropdownPopover>
+              </Dropdown>
+            </div>
+          );
+        },
+      },
+    ],
+    [onSelectLead, onChangeStage, onLogCall],
+  );
+
+  const table = useReactTable({
+    data: filteredLeads,
+    columns,
+    state: { sorting, pagination },
+    onSortingChange: setSorting,
+    onPaginationChange: setPagination,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+  });
+
+  const pageCount = Math.max(1, table.getPageCount());
+
+  return (
+    <section
+      className={cx(
+        "flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-secondary-default p-4 shadow-xs",
+        className,
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-headline-medium text-text-primary">My Assigned Leads</h2>
+          <p className="text-caption-1-regular text-text-tertiary">
+            {filteredLeads.length} {filteredLeads.length === 1 ? "lead" : "leads"} assigned · Click any lead to log call, qualify, or schedule a site visit
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField
+            aria-label="Search leads"
+            placeholder="Search name, phone, project..."
+            size="small"
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+            }}
+            className="w-56"
+          />
+
+          <Select
+            aria-label="Filter by source"
+            size="sm"
+            selectedKey={sourceFilter}
+            onSelectionChange={(key) => {
+              if (key) {
+                setSourceFilter(String(key) as "All" | LeadSource);
+                setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+              }
+            }}
+          >
+            {SOURCES.map((src) => (
+              <SelectItem key={src} id={src}>
+                {src === "All" ? "All sources" : src}
+              </SelectItem>
+            ))}
+          </Select>
+
+          <Select
+            aria-label="Filter by qualification"
+            size="sm"
+            selectedKey={qualFilter}
+            onSelectionChange={(key) => {
+              if (key) {
+                setQualFilter(String(key) as "All" | QualificationStatus);
+                setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+              }
+            }}
+          >
+            {QUALIFICATIONS.map((q) => (
+              <SelectItem key={q} id={q}>
+                {q === "All" ? "All qual." : q}
+              </SelectItem>
+            ))}
+          </Select>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto pb-1">
+        <SegmentedControl
+          aria-label="Filter leads by stage"
+          selectedKeys={[stageFilter]}
+          onSelectionChange={(keys) => {
+            const first = Array.from(keys)[0];
+            if (first) {
+              onStageFilterChange(String(first) as "All" | LeadStage);
+              setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+            }
+          }}
+        >
+          {STAGE_FILTERS.map((stage) => (
+            <SegmentedControlItem key={stage} id={stage}>
+              {stage}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </div>
+
+      <Table aria-label="Assigned leads table" size="sm">
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) =>
+            headerGroup.headers.map((header) => {
+              const canSort = header.column.getCanSort();
+              const sorted = header.column.getIsSorted();
+              return (
+                <TableColumn key={header.id} isRowHeader={header.id === "name"}>
+                  {canSort ? (
+                    <button
+                      type="button"
+                      onClick={header.column.getToggleSortingHandler()}
+                      className="inline-flex cursor-pointer items-center gap-1 text-text-secondary hover:text-text-primary"
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      <ChevronSortDown
+                        className={cx(
+                          "size-3 transition-transform",
+                          sorted === "asc" && "rotate-180 text-text-primary",
+                          sorted === "desc" && "text-text-primary",
+                          !sorted && "opacity-40",
+                        )}
+                      />
+                    </button>
+                  ) : (
+                    flexRender(header.column.columnDef.header, header.getContext())
+                  )}
+                </TableColumn>
+              );
+            }),
+          )}
+        </TableHeader>
+
+        <TableBody>
+          {table.getRowModel().rows.length === 0 ? (
+            <TableRow id="empty-row">
+              <TableCell colSpan={columns.length} className="py-8 text-center text-body-regular text-text-tertiary">
+                No leads match the selected filters.
+              </TableCell>
+            </TableRow>
+          ) : (
+            table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id} id={row.original.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+
+      {pageCount > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-caption-1-regular text-text-tertiary">
+            Page {pagination.pageIndex + 1} of {pageCount}
+          </span>
+          <Pagination
+            page={pagination.pageIndex + 1}
+            totalPages={pageCount}
+            onChange={(nextPage) =>
+              setPagination((prev) => ({ ...prev, pageIndex: nextPage - 1 }))
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}

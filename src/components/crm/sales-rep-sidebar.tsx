@@ -1,0 +1,227 @@
+"use client";
+
+import { useState, type ComponentType } from "react";
+import {
+  RiBuilding4Line,
+  RiCloseLine,
+  RiLogoutBoxRLine,
+  RiSideBarFill,
+} from "@remixicon/react";
+import type { DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
+import { ThemeToggle } from "@/components/application/theme/theme-toggle";
+import { Avatar } from "@/components/base/avatar/avatar";
+import { Counter } from "@/components/base/badges/counter";
+import { Button } from "@/components/base/buttons/button";
+import { IconButton } from "@/components/base/buttons/icon-button";
+import type { SalesRep } from "@/data/crm-data";
+import { cx } from "@/utils/cx";
+
+type IconComponent = ComponentType<{
+  className?: string;
+  "aria-hidden"?: boolean | "true" | "false";
+}>;
+
+function SalesNavRow({
+  icon: Icon,
+  label,
+  badge,
+  isSelected,
+  collapsed,
+  href = "#",
+  onSelect,
+}: {
+  icon: IconComponent;
+  label: string;
+  badge?: string | number;
+  isSelected: boolean;
+  collapsed: boolean;
+  href?: string;
+  onSelect?: () => void;
+}) {
+  return (
+    <a
+      href={href}
+      onClick={onSelect}
+      aria-current={isSelected ? "page" : undefined}
+      aria-label={label}
+      title={collapsed ? label : undefined}
+      className={cx(
+        "flex items-center justify-between overflow-hidden rounded-2lg p-2 transition-[width,background-color] duration-300 ease-in-out",
+        collapsed ? "w-9" : "w-full",
+        isSelected
+          ? "bg-linear-to-b from-accent-500 to-accent-600 shadow-nav-selected"
+          : "hover:bg-background-secondary-hover",
+      )}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <Icon
+          className={cx(
+            "size-5 shrink-0",
+            isSelected ? "text-white" : "text-foreground-icon-secondary",
+          )}
+          aria-hidden
+        />
+        {!collapsed && (
+          <span
+            className={cx(
+              "text-body-medium whitespace-nowrap",
+              isSelected ? "text-white" : "text-text-secondary",
+            )}
+          >
+            {label}
+          </span>
+        )}
+      </span>
+      {!collapsed && badge !== undefined && badge !== 0 && (
+        <Counter className={isSelected ? "bg-white/20 text-white" : undefined}>
+          {badge}
+        </Counter>
+      )}
+    </a>
+  );
+}
+
+export function SalesRepSidebar({
+  items,
+  selected,
+  rep,
+  onSignOut,
+  mobile = false,
+  onClose,
+}: {
+  items: DashboardNavItem[];
+  selected: string;
+  rep: SalesRep;
+  onSignOut: () => void;
+  mobile?: boolean;
+  onClose?: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <aside
+      aria-label="Sales Representative navigation"
+      className={cx(
+        "flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default p-3 shadow-xs transition-[width] duration-300 ease-in-out",
+        mobile ? "w-full" : collapsed ? "w-[62px]" : "w-[260px]",
+      )}
+    >
+      {/* Top workspace header (Sales Rep scoped — no Admin/Manage controls) */}
+      <div className="flex flex-col gap-4">
+        <div
+          className={cx(
+            "flex items-center",
+            collapsed ? "flex-col gap-2" : "justify-between gap-2",
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-50 text-accent-600">
+              <RiBuilding4Line className="size-4" aria-hidden />
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="truncate text-body-medium text-text-primary">
+                  {rep.company}
+                </p>
+                <p className="truncate text-caption-1-regular text-text-tertiary">
+                  Sales Rep Workspace
+                </p>
+              </div>
+            )}
+          </div>
+
+          {mobile ? (
+            <button
+              type="button"
+              aria-label="Close navigation"
+              onClick={onClose}
+              className="cursor-pointer text-foreground-icon-secondary"
+            >
+              <RiCloseLine className="size-5" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed((prev) => !prev)}
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover"
+            >
+              <RiSideBarFill
+                className={cx(
+                  "size-5 transition-transform duration-300",
+                  collapsed ? "rtl:-scale-x-100" : "-scale-x-100 rtl:scale-x-100",
+                )}
+                aria-hidden
+              />
+            </button>
+          )}
+        </div>
+
+        <nav className="flex w-full flex-col gap-1">
+          {items.map((item) => (
+            <SalesNavRow
+              key={item.key}
+              icon={item.icon}
+              label={item.label}
+              badge={item.badge}
+              isSelected={selected === item.key}
+              collapsed={collapsed && !mobile}
+              href={item.href}
+              onSelect={mobile ? onClose : undefined}
+            />
+          ))}
+        </nav>
+      </div>
+
+      {/* Footer: Theme + Signed-in Rep Card + Sign Out */}
+      <div className="flex w-full shrink-0 flex-col gap-3">
+        {collapsed && !mobile ? (
+          <ThemeToggle collapsed />
+        ) : (
+          <ThemeToggle appearance="sidebar-segmented" />
+        )}
+
+        <div
+          className={cx(
+            "flex flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-primary-default p-2.5",
+            collapsed && !mobile && "items-center p-1.5",
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <Avatar size="sm" color={rep.avatarColor} initials={rep.initials} />
+            {(!collapsed || mobile) && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-body-medium text-text-primary">
+                  {rep.name}
+                </p>
+                <p className="truncate text-caption-1-regular text-text-tertiary">
+                  {rep.email}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {collapsed && !mobile ? (
+            <IconButton
+              icon={RiLogoutBoxRLine}
+              size="small"
+              aria-label="Sign out"
+              onClick={onSignOut}
+            />
+          ) : (
+            <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiLogoutBoxRLine}
+              onClick={onSignOut}
+              className="w-full justify-center"
+            >
+              Sign Out
+            </Button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

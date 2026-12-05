@@ -1,0 +1,398 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  RiCalendarLine,
+  RiMailLine,
+  RiMapPinLine,
+  RiPhoneLine,
+  RiUserReceived2Line,
+} from "@remixicon/react";
+import { Avatar } from "@/components/base/avatar/avatar";
+import { Chip } from "@/components/base/badges/chip";
+import { Button } from "@/components/base/buttons/button";
+import { Divider } from "@/components/base/divider/divider";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerFooter,
+  DrawerHeader,
+} from "@/components/base/drawer/drawer";
+import { Input } from "@/components/base/input/input";
+import { Select, SelectItem } from "@/components/base/select/select";
+import { Switch } from "@/components/base/switch/switch";
+import { Textarea } from "@/components/base/textarea/textarea";
+import {
+  QUALIFICATION_CONFIG,
+  SOURCE_CONFIG,
+  STAGE_CONFIG,
+  type CallDisposition,
+  type Lead,
+  type LeadStage,
+  type PlotProject,
+  type PlotSizePref,
+  type QualificationStatus,
+  type SiteVisitStatus,
+} from "@/data/crm-data";
+
+const STAGES: LeadStage[] = [
+  "New",
+  "Contacted",
+  "Qualified",
+  "Visit Scheduled",
+  "Visit Done",
+  "Booked",
+  "Not Interested",
+];
+const QUALIFICATIONS: QualificationStatus[] = ["Hot", "Warm", "Cold", "Pending"];
+const DISPOSITIONS: CallDisposition[] = [
+  "Not Called Yet",
+  "Connected - Interested",
+  "Site Visit Confirmed",
+  "Callback Requested",
+  "Ringing / No Answer",
+  "Switched Off",
+  "Not Interested",
+];
+const PROJECTS: PlotProject[] = [
+  "Greenfield Meadows",
+  "Lakeside Enclave",
+  "Oakridge Plots",
+  "Sunrise Valley",
+];
+const PLOT_SIZES: PlotSizePref[] = [
+  "30×40 (1200 sq.ft)",
+  "30×50 (1500 sq.ft)",
+  "40×60 (2400 sq.ft)",
+  "50×80 (4000 sq.ft)",
+  "Corner Plot",
+];
+const VISIT_STATUSES: SiteVisitStatus[] = [
+  "None",
+  "Scheduled",
+  "Completed",
+  "Rescheduled",
+  "No Show",
+];
+
+function getInitials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)[0]
+      ?.slice(0, 2)
+      .toUpperCase() ?? "LD"
+  );
+}
+
+export function LeadDetailDrawer({
+  lead,
+  isOpen,
+  onOpenChange,
+  onSave,
+}: {
+  lead: Lead | null;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSave: (updated: Lead) => void;
+}) {
+  const [stage, setStage] = useState<LeadStage>("New");
+  const [qualification, setQualification] = useState<QualificationStatus>("Pending");
+  const [callOutcome, setCallOutcome] = useState<CallDisposition>("Not Called Yet");
+  const [project, setProject] = useState<PlotProject>("Greenfield Meadows");
+  const [plotSize, setPlotSize] = useState<PlotSizePref>("30×40 (1200 sq.ft)");
+  const [visitStatus, setVisitStatus] = useState<SiteVisitStatus>("None");
+  const [visitDate, setVisitDate] = useState("");
+  const [visitTime, setVisitTime] = useState("");
+  const [pickupRequired, setPickupRequired] = useState(false);
+  const [nextFollowUp, setNextFollowUp] = useState("");
+  const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (lead) {
+      setStage(lead.stage);
+      setQualification(lead.qualification);
+      setCallOutcome(lead.lastCallOutcome);
+      setProject(lead.project);
+      setPlotSize(lead.plotSize);
+      setVisitStatus(lead.siteVisit.status);
+      setVisitDate(lead.siteVisit.date ?? "");
+      setVisitTime(lead.siteVisit.time ?? "");
+      setPickupRequired(Boolean(lead.siteVisit.pickupRequired));
+      setNextFollowUp(lead.nextFollowUp);
+      setNotes(lead.notes);
+    }
+  }, [lead]);
+
+  if (!lead) return null;
+
+  const stageMeta = STAGE_CONFIG[stage];
+  const qualMeta = QUALIFICATION_CONFIG[qualification];
+
+  return (
+    <Drawer
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      placement="end"
+      size="md"
+      aria-label={`Lead details for ${lead.name}`}
+    >
+      {({ close }) => (
+        <>
+          <DrawerHeader
+            title={lead.name}
+            description={`${lead.id} · ${lead.city} · Assigned by ${lead.assignedBy}`}
+          />
+          <DrawerBody className="flex flex-col gap-4">
+            {/* Lead summary banner */}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-separator-border bg-background-primary-default p-3">
+              <div className="flex items-center gap-3">
+                <Avatar
+                  size="lg"
+                  color={lead.avatarColor}
+                  initials={getInitials(lead.name)}
+                />
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Chip variant="bold" color={stageMeta.chipColor}>
+                      {stageMeta.label}
+                    </Chip>
+                    <Chip variant="caption" color={qualMeta.chipColor}>
+                      {qualMeta.label}
+                    </Chip>
+                    <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
+                      {lead.source}
+                    </Chip>
+                  </div>
+                  <p className="text-caption-1-regular text-text-tertiary">
+                    Assigned: {lead.assignedAt}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Contact Details */}
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3 text-body-regular text-text-secondary">
+              <div className="flex items-center gap-2.5">
+                <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                <span dir="ltr">{lead.email}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                <span>Last contact: {lead.lastContact}</span>
+              </div>
+            </div>
+
+            <Divider />
+
+            {/* Call & Qualification */}
+            <div className="flex flex-col gap-3">
+              <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                Call &amp; Lead Qualification
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  label="Lead Stage"
+                  selectedKey={stage}
+                  onSelectionChange={(key) => {
+                    if (key) setStage(String(key) as LeadStage);
+                  }}
+                >
+                  {STAGES.map((s) => (
+                    <SelectItem key={s} id={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </Select>
+
+                <Select
+                  label="Qualification"
+                  selectedKey={qualification}
+                  onSelectionChange={(key) => {
+                    if (key) setQualification(String(key) as QualificationStatus);
+                  }}
+                >
+                  {QUALIFICATIONS.map((q) => (
+                    <SelectItem key={q} id={q}>
+                      {q}
+                    </SelectItem>
+                  ))}
+                </Select>
+              </div>
+
+              <Select
+                label="Last Call Outcome"
+                selectedKey={callOutcome}
+                onSelectionChange={(key) => {
+                  if (key) setCallOutcome(String(key) as CallDisposition);
+                }}
+              >
+                {DISPOSITIONS.map((d) => (
+                  <SelectItem key={d} id={d}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </Select>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select
+                  label="Interested Project"
+                  selectedKey={project}
+                  onSelectionChange={(key) => {
+                    if (key) setProject(String(key) as PlotProject);
+                  }}
+                >
+                  {PROJECTS.map((p) => (
+                    <SelectItem key={p} id={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </Select>
+
+                <Select
+                  label="Plot Size Preference"
+                  selectedKey={plotSize}
+                  onSelectionChange={(key) => {
+                    if (key) setPlotSize(String(key) as PlotSizePref);
+                  }}
+                >
+                  {PLOT_SIZES.map((sz) => (
+                    <SelectItem key={sz} id={sz}>
+                      {sz}
+                    </SelectItem>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            <Divider />
+
+            {/* Site Visit Scheduling */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <RiMapPinLine className="size-4 text-status-orange-text" aria-hidden />
+                <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                  Site Visit Tracking
+                </h3>
+              </div>
+
+              <Select
+                label="Site Visit Status"
+                selectedKey={visitStatus}
+                onSelectionChange={(key) => {
+                  if (key) {
+                    const next = String(key) as SiteVisitStatus;
+                    setVisitStatus(next);
+                    if (next === "Scheduled" && (stage === "New" || stage === "Contacted" || stage === "Qualified")) {
+                      setStage("Visit Scheduled");
+                    } else if (next === "Completed" && stage !== "Booked") {
+                      setStage("Visit Done");
+                    }
+                  }
+                }}
+              >
+                {VISIT_STATUSES.map((vs) => (
+                  <SelectItem key={vs} id={vs}>
+                    {vs}
+                  </SelectItem>
+                ))}
+              </Select>
+
+              {visitStatus !== "None" && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Input
+                    label="Visit Date"
+                    placeholder="e.g. Dec 8, 2026"
+                    value={visitDate}
+                    onChange={setVisitDate}
+                  />
+                  <Input
+                    label="Visit Time"
+                    placeholder="e.g. 10:30 AM"
+                    value={visitTime}
+                    onChange={setVisitTime}
+                  />
+                </div>
+              )}
+
+              {visitStatus === "Scheduled" && (
+                <Switch
+                  isSelected={pickupRequired}
+                  onChange={setPickupRequired}
+                >
+                  Cab / Site pickup required
+                </Switch>
+              )}
+            </div>
+
+            <Divider />
+
+            {/* Follow-up & Notes */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <RiCalendarLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                  Follow-up &amp; Remarks
+                </h3>
+              </div>
+              <Input
+                label="Next Follow-up Reminder"
+                placeholder="e.g. Tomorrow, 11:00 AM"
+                value={nextFollowUp}
+                onChange={setNextFollowUp}
+              />
+              <Textarea
+                label="Call / Site Visit Notes (Visible to Admin)"
+                placeholder="Record plot preference, facing, family feedback, or callback reason..."
+                value={notes}
+                onChange={setNotes}
+                rows={3}
+              />
+            </div>
+          </DrawerBody>
+          <DrawerFooter>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                onSave({
+                  ...lead,
+                  stage,
+                  qualification,
+                  lastCallOutcome: callOutcome,
+                  project,
+                  plotSize,
+                  nextFollowUp: nextFollowUp.trim() || "Updated",
+                  followUpUrgency:
+                    stage === "Booked" || stage === "Not Interested"
+                      ? "None"
+                      : lead.followUpUrgency === "None"
+                        ? "Upcoming"
+                        : lead.followUpUrgency,
+                  lastContact: "Just now",
+                  siteVisit: {
+                    status: visitStatus,
+                    date: visitDate || undefined,
+                    time: visitTime || undefined,
+                    project,
+                    pickupRequired,
+                  },
+                  notes,
+                });
+                close();
+              }}
+            >
+              Save &amp; Update Admin
+            </Button>
+          </DrawerFooter>
+        </>
+      )}
+    </Drawer>
+  );
+}

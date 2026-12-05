@@ -1,0 +1,139 @@
+"use client";
+
+import { RiArrowRightLine, RiMapPinLine, RiPhoneLine } from "@remixicon/react";
+import { Chip } from "@/components/base/badges/chip";
+import { Button } from "@/components/base/buttons/button";
+import {
+  QUALIFICATION_CONFIG,
+  SOURCE_CONFIG,
+  STAGE_CONFIG,
+  type Lead,
+  type LeadStage,
+} from "@/data/crm-data";
+import { cx } from "@/utils/cx";
+
+const BOARD_STAGES: LeadStage[] = [
+  "New",
+  "Contacted",
+  "Qualified",
+  "Visit Scheduled",
+  "Visit Done",
+  "Booked",
+];
+
+const NEXT_STAGE: Partial<Record<LeadStage, LeadStage>> = {
+  New: "Contacted",
+  Contacted: "Qualified",
+  Qualified: "Visit Scheduled",
+  "Visit Scheduled": "Visit Done",
+  "Visit Done": "Booked",
+};
+
+export function PipelineBoardView({
+  leads,
+  onSelectLead,
+  onAdvanceStage,
+}: {
+  leads: Lead[];
+  onSelectLead: (lead: Lead) => void;
+  onAdvanceStage: (leadId: string, nextStage: LeadStage) => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      {BOARD_STAGES.map((stage) => {
+        const stageLeads = leads.filter((l) => l.stage === stage);
+        const config = STAGE_CONFIG[stage];
+        const nextStage = NEXT_STAGE[stage];
+
+        return (
+          <div
+            key={stage}
+            className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-secondary-default p-3 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
+              <Chip variant="bold" color={config.chipColor}>
+                {config.label}
+              </Chip>
+              <span className="text-caption-1-medium text-text-secondary tabular-nums">
+                {stageLeads.length} {stageLeads.length === 1 ? "lead" : "leads"}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              {stageLeads.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-separator-border p-4 text-center text-caption-1-regular text-text-tertiary">
+                  No leads in {stage}
+                </div>
+              ) : (
+                stageLeads.map((lead) => {
+                  const qual = QUALIFICATION_CONFIG[lead.qualification];
+                  return (
+                    <div
+                      key={lead.id}
+                      className={cx(
+                        "flex flex-col gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3 transition-colors hover:bg-background-primary-hover",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectLead(lead)}
+                          className="min-w-0 cursor-pointer text-start"
+                        >
+                          <p className="truncate text-body-medium text-text-primary hover:underline">
+                            {lead.name}
+                          </p>
+                          <p className="truncate text-caption-1-regular text-text-tertiary">
+                            {lead.project}
+                          </p>
+                        </button>
+                        {nextStage && (
+                          <Button
+                            iconOnly
+                            size="small"
+                            variant="ghost"
+                            leadingIcon={RiArrowRightLine}
+                            aria-label={`Move ${lead.name} to ${nextStage}`}
+                            title={`Move to ${nextStage}`}
+                            onClick={() => onAdvanceStage(lead.id, nextStage)}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
+                          {lead.source}
+                        </Chip>
+                        <Chip variant="caption" color={qual.chipColor}>
+                          {qual.label}
+                        </Chip>
+                      </div>
+
+                      <p className="text-caption-1-regular text-text-secondary">
+                        Plot: {lead.plotSize}
+                      </p>
+
+                      {lead.siteVisit.status === "Scheduled" || lead.siteVisit.status === "Rescheduled" ? (
+                        <div className="flex items-center gap-1.5 rounded-lg bg-status-orange-background px-2 py-1 text-caption-1-medium text-status-orange-text">
+                          <RiMapPinLine className="size-3.5 shrink-0" aria-hidden />
+                          <span className="truncate">
+                            Visit: {lead.siteVisit.date} · {lead.siteVisit.time}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 border-t border-separator-border pt-2 text-caption-1-regular text-text-tertiary">
+                          <RiPhoneLine className="size-3.5 shrink-0" aria-hidden />
+                          <span className="truncate">{lead.nextFollowUp}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
