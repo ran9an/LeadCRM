@@ -56,8 +56,15 @@ export function AdminRepsPanel({
   leads: Lead[];
   reminders: FollowUpReminder[];
   projectNames?: PlotProject[];
-  onAddRep: (rep: SalesRep) => void;
-  onRemoveRep: (repId: string) => void;
+  onAddRep: (input: {
+    name: string;
+    email: string;
+    password: string;
+    initials: string;
+    avatarColor: SalesRep["avatarColor"];
+    assignedProjects: string[];
+  }) => Promise<unknown>;
+  onRemoveRep: (repId: string) => Promise<void>;
   onViewRepLeads: (repId: string) => void;
   compact?: boolean;
 }) {
@@ -68,6 +75,7 @@ export function AdminRepsPanel({
   const [projects, setProjects] = useState<PlotProject[]>([
     projectNames[0] ?? DEFAULT_PROJECT_NAMES[0],
   ]);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const unassignedCount = leads.filter(
@@ -82,11 +90,11 @@ export function AdminRepsPanel({
     );
   };
 
-  const handleCreateRep = () => {
+  const handleCreateRep = async () => {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedName || !trimmedEmail || !password.trim()) {
-      setFormError("Name, work email, and password are required.");
+    if (!trimmedName || !trimmedEmail || password.trim().length < 6) {
+      setFormError("Name, work email, and a password (min 6 characters) are required.");
       return;
     }
     if (salesReps.some((r) => r.email.toLowerCase() === trimmedEmail)) {
@@ -94,25 +102,29 @@ export function AdminRepsPanel({
       return;
     }
 
-    const newRep: SalesRep = {
-      id: `rep-${trimmedName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString().slice(-4)}`,
-      name: trimmedName,
-      email: trimmedEmail,
-      password: password.trim(),
-      role: "Sales Representative",
-      company: "Aloka Developers",
-      initials: computeInitials(trimmedName),
-      avatarColor: AVATAR_COLORS[salesReps.length % AVATAR_COLORS.length],
-      assignedProjects: projects.length > 0 ? projects : [DEFAULT_PROJECT_NAMES[0]],
-    };
-
-    onAddRep(newRep);
-    setName("");
-    setEmail("");
-    setPassword("aloka@2026");
-    setProjects([projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]]);
+    setSaving(true);
     setFormError(null);
-    setAddOpen(false);
+    try {
+      await onAddRep({
+        name: trimmedName,
+        email: trimmedEmail,
+        password: password.trim(),
+        initials: computeInitials(trimmedName),
+        avatarColor: AVATAR_COLORS[salesReps.length % AVATAR_COLORS.length],
+        assignedProjects: projects.length > 0 ? projects : [DEFAULT_PROJECT_NAMES[0]],
+      });
+      setName("");
+      setEmail("");
+      setPassword("aloka@2026");
+      setProjects([projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]]);
+      setAddOpen(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Failed to create sales representative.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -339,9 +351,10 @@ export function AdminRepsPanel({
               <Button
                 variant="primary"
                 leadingIcon={RiAddLine}
+                disabled={saving}
                 onClick={handleCreateRep}
               >
-                Create Sales Rep
+                {saving ? "Creating..." : "Create Sales Rep"}
               </Button>
             </ModalFooter>
           </>

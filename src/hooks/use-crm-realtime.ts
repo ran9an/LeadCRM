@@ -1,0 +1,647 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "@/components/base/toast/toast";
+import type {
+  CrmUser,
+  FollowUpReminder,
+  Lead,
+  LeadActivity,
+  LeadStage,
+  ProjectDetail,
+  SalesRep,
+} from "@/data/crm-data";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  mapDbActivity,
+  mapDbLead,
+  mapDbProject,
+  mapDbReminder,
+  mapLeadToDb,
+  mapProfileToUser,
+  mapProjectToDb,
+  type DbLeadActivityRow,
+  type DbLeadRow,
+  type DbProfileRow,
+  type DbProjectRow,
+  type DbReminderRow,
+} from "@/lib/supabase/mappers";
+
+export type LiveConnectionState = "connecting" | "live" | "offline";
+
+export function useCrmRealtime() {
+  const [authReady, setAuthReady] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveConnectionState>("offline");
+  const [currentUser, setCurrentUser] = useState<CrmUser | null>(null);
+  const [salesReps, setSalesReps] = useState<SalesRep[]>([]);
+  const [projects, setProjects] = useState<ProjectDetail[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [reminders, setReminders] = useState<FollowUpReminder[]>([]);
+  const [activities, setActivities] = useState<LeadActivity[]>([]);
+
+  const currentUserRef = useRef<CrmUser | null>(null);
+  currentUserRef.current = currentUser;
+
+  const loadWorkspaceData = useCallback(async (userId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    setLoadingData(true);
+
+    try {
+      const [profileRes, repsRes, projectsRes, leadsRes, remindersRes, activitiesRes] =
+        await Promise.all([
+          supabase.from("profiles").select("*").eq("id", userId).single(),
+          supabase
+            .from("profiles")
+            .select("*")
+            .eq("role", "Sales Representative")
+            .eq("is_active", true)
+            .order("created_at", { ascending: true }),
+          supabase.from("projects").select("*").order("id", { ascending: true }),
+          supabase.from("leads").select("*").order("updated_at", { ascending: false }),
+          supabase.from("reminders").select("*").order("created_at", { ascending: false }),
+          supabase
+            .from("lead_activities")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(200),
+        ]);
+
+      if (profileRes.error || !profileRes.data) {
+        await supabase.auth.signOut();
+        setCurrentUser(null);
+        return;
+      }
+
+      const profileRow = profileRes.data as DbProfileRow;
+      if (!profileRow.is_active) {
+        await supabase.auth.signOut();
+        setCurrentUser(null);
+        toast.error("Account deactivated", {
+          description: "Please contact your Administrator for access.",
+        });
+        return;
+      }
+
+      setCurrentUser(mapProfileToUser(profileRow));
+      if (repsRes.data) {
+        setSalesReps(
+          (repsRes.data as DbProfileRow[])
+            .map(mapProfileToUser)
+            .filter((u): u is SalesRep => u.role === "Sales Representative"),
+        );
+      }
+      if (projectsRes.data) {
+        setProjects((projectsRes.data as DbProjectRow[]).map(mapDbProject));
+      }
+      if (leadsRes.data) {
+        setLeads((leadsRes.data as DbLeadRow[]).map(mapDbLead));
+      }
+      if (remindersRes.data) {
+        setReminders((remindersRes.data as DbReminderRow[]).map(mapDbReminder));
+      }
+      if (activitiesRes.data) {
+        setActivities((activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity));
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    let mounted = true;
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      if (data.session?.user) {
+        await loadWorkspaceData(data.session.user.id);
+      }
+      if (mounted) setAuthReady(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (!mounted) return;
+      if (event === "SIGNED_OUT" || !session?.user) {
+        setCurrentUser(null);
+        setLeads([]);
+        setReminders([]);
+        setActivities([]);
+        setLiveStatus("offline");
+        setAuthReady(true);
+        return;
+      }
+      if (event === "SIGNED_IN") {
+        await loadWorkspaceData(session.user.id);
+        setAuthReady(true);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [loadWorkspaceData]);
+
+  // Realtime WebSocket subscription when signed in
+  useEffect(() => {
+    if (!currentUser) {
+      setLiveStatus("offline");
+      return;
+    }
+
+    const supabase = getSupabaseBrowserClient();
+    setLiveStatus("connecting");
+
+    const channel = supabase
+      .channel(`aloka-crm-live-${currentUser.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "leads" },
+        (payload) => {
+          const activeUser = currentUserRef.current;
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as Partial<DbLeadRow>;
+            if (oldRow.id) {
+              setLeads((prev) => prev.filter((l) => l.id !== oldRow.id));
+            }
+            return;
+          }
+
+          const mapped = mapDbLead(payload.new as DbLeadRow);
+          if (
+            activeUser &&
+            activeUser.role !== "Admin" &&
+            mapped.assignedTo !== activeUser.id
+          ) {
+            setLeads((prev) => prev.filter((l) => l.id !== mapped.id));
+            return;
+          }
+
+          setLeads((prev) => {
+            const exists = prev.some((l) => l.id === mapped.id);
+            if (exists) {
+              return prev.map((l) => (l.id === mapped.id ? mapped : l));
+            }
+            if (activeUser && activeUser.role !== "Admin") {
+              toast.info("New lead assigned", {
+                description: `${mapped.name} (${mapped.project}) was just assigned to you.`,
+              });
+            }
+            return [mapped, ...prev];
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "projects" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as Partial<DbProjectRow>;
+            if (oldRow.id) {
+              setProjects((prev) => prev.filter((p) => p.id !== oldRow.id));
+            }
+            return;
+          }
+          const mapped = mapDbProject(payload.new as DbProjectRow);
+          setProjects((prev) => {
+            const exists = prev.some((p) => p.id === mapped.id);
+            return exists
+              ? prev.map((p) => (p.id === mapped.id ? mapped : p))
+              : [...prev, mapped];
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as Partial<DbProfileRow>;
+            if (oldRow.id) {
+              setSalesReps((prev) => prev.filter((r) => r.id !== oldRow.id));
+            }
+            return;
+          }
+          const row = payload.new as DbProfileRow;
+          if (currentUserRef.current?.id === row.id && !row.is_active) {
+            supabase.auth.signOut();
+            toast.error("Access revoked", {
+              description: "Your account was deactivated by an Administrator.",
+            });
+            return;
+          }
+          if (row.role === "Sales Representative") {
+            const user = mapProfileToUser(row) as SalesRep;
+            setSalesReps((prev) => {
+              if (!row.is_active) {
+                return prev.filter((r) => r.id !== row.id);
+              }
+              const exists = prev.some((r) => r.id === user.id);
+              return exists
+                ? prev.map((r) => (r.id === user.id ? user : r))
+                : [...prev, user];
+            });
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "reminders" },
+        (payload) => {
+          const activeUser = currentUserRef.current;
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as Partial<DbReminderRow>;
+            if (oldRow.id) {
+              setReminders((prev) => prev.filter((r) => r.id !== oldRow.id));
+            }
+            return;
+          }
+          const mapped = mapDbReminder(payload.new as DbReminderRow);
+          if (
+            activeUser &&
+            activeUser.role !== "Admin" &&
+            mapped.assignedTo !== activeUser.id
+          ) {
+            setReminders((prev) => prev.filter((r) => r.id !== mapped.id));
+            return;
+          }
+          setReminders((prev) => {
+            const exists = prev.some((r) => r.id === mapped.id);
+            return exists
+              ? prev.map((r) => (r.id === mapped.id ? mapped : r))
+              : [mapped, ...prev];
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "lead_activities" },
+        (payload) => {
+          const mapped = mapDbActivity(payload.new as DbLeadActivityRow);
+          setActivities((prev) =>
+            prev.some((a) => a.id === mapped.id) ? prev : [mapped, ...prev],
+          );
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setLiveStatus("live");
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setLiveStatus("offline");
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser?.id]);
+
+  const signIn = async (email: string, password: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message ?? "Invalid email or password.");
+    }
+    const { data: profile, error: profErr } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", data.user.id)
+      .single();
+
+    if (profErr || !profile) {
+      await supabase.auth.signOut();
+      throw new Error("CRM profile not found for this account.");
+    }
+    const row = profile as DbProfileRow;
+    if (!row.is_active) {
+      await supabase.auth.signOut();
+      throw new Error("This account has been deactivated by an Administrator.");
+    }
+    return mapProfileToUser(row);
+  };
+
+  const signOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    setCurrentUser(null);
+    toast.success("Signed out", {
+      description: "You have been signed out of Aloka CRM.",
+    });
+  };
+
+  const logActivity = async (
+    leadId: string,
+    actionType: string,
+    summary: string,
+  ) => {
+    const actor = currentUserRef.current;
+    if (!actor) return;
+    const supabase = getSupabaseBrowserClient();
+    const { data } = await supabase
+      .from("lead_activities")
+      .insert({
+        lead_id: leadId,
+        actor_id: actor.id,
+        actor_name: actor.name,
+        action_type: actionType,
+        summary,
+      })
+      .select("*")
+      .single();
+    if (data) {
+      const mapped = mapDbActivity(data as DbLeadActivityRow);
+      setActivities((prev) =>
+        prev.some((a) => a.id === mapped.id) ? prev : [mapped, ...prev],
+      );
+    }
+  };
+
+  const saveLead = async (updated: Lead) => {
+    const supabase = getSupabaseBrowserClient();
+    const dbPayload = mapLeadToDb(updated);
+    const { error } = await supabase
+      .from("leads")
+      .update({ ...dbPayload, updated_at: new Date().toISOString() })
+      .eq("id", updated.id);
+    if (error) {
+      toast.error("Failed to save lead", { description: error.message });
+      return;
+    }
+    setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    await logActivity(
+      updated.id,
+      "call",
+      `${updated.stage} (${updated.qualification}) · ${updated.lastCallOutcome}`,
+    );
+    toast.success("Synced in real time", {
+      description: `${updated.name} updated to ${updated.stage} (${updated.qualification}).`,
+    });
+  };
+
+  const changeStage = async (leadId: string, nextStage: LeadStage) => {
+    const target = leads.find((l) => l.id === leadId);
+    if (!target) return;
+
+    const nextVisit =
+      nextStage === "Visit Scheduled" && target.siteVisit.status === "None"
+        ? {
+            status: "Scheduled" as const,
+            date: "Dec 8, 2026",
+            time: "11:00 AM",
+            project: target.project,
+          }
+        : nextStage === "Visit Done"
+          ? { ...target.siteVisit, status: "Completed" as const }
+          : target.siteVisit;
+
+    const updated: Lead = {
+      ...target,
+      stage: nextStage,
+      lastContact: "Just now",
+      siteVisit: nextVisit,
+    };
+
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("leads")
+      .update({
+        stage: nextStage,
+        last_contact: "Just now",
+        site_visit: nextVisit,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", leadId);
+
+    if (error) {
+      toast.error("Stage update failed", { description: error.message });
+      return;
+    }
+    setLeads((prev) => prev.map((l) => (l.id === leadId ? updated : l)));
+    await logActivity(leadId, "stage_change", `Stage moved from ${target.stage} → ${nextStage}`);
+    toast.success("Status synced", {
+      description: `${target.name} moved to ${nextStage}.`,
+    });
+  };
+
+  const assignRep = async (leadId: string, repId: string) => {
+    const targetRep = salesReps.find((r) => r.id === repId);
+    const assignedTo = repId === "unassigned" ? null : repId;
+    const assignedBy = currentUserRef.current?.name ?? "Admin";
+
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("leads")
+      .update({
+        assigned_to: assignedTo,
+        assigned_by: assignedBy,
+        assigned_at: "Just now",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", leadId);
+
+    if (error) {
+      toast.error("Assignment failed", { description: error.message });
+      return;
+    }
+
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId
+          ? { ...l, assignedTo: repId, assignedBy, assignedAt: "Just now" }
+          : l,
+      ),
+    );
+    await logActivity(
+      leadId,
+      "assignment",
+      targetRep ? `Assigned to ${targetRep.name}` : "Moved to Unassigned queue",
+    );
+    toast.success("Lead assignment synced", {
+      description: targetRep
+        ? `Assigned to ${targetRep.name}.`
+        : "Moved to unassigned queue.",
+    });
+  };
+
+  const createLead = async (newLead: Lead) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("leads").insert(mapLeadToDb(newLead));
+    if (error) {
+      toast.error("Could not create lead", { description: error.message });
+      return;
+    }
+    setLeads((prev) => [newLead, ...prev]);
+    await logActivity(newLead.id, "created", `Lead created (${newLead.source})`);
+    toast.success("Lead added & synced", {
+      description: `${newLead.name} (${newLead.project}) saved.`,
+    });
+  };
+
+  const toggleReminder = async (reminderId: string) => {
+    const target = reminders.find((r) => r.id === reminderId);
+    if (!target) return;
+    const nextCompleted = !target.completed;
+
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("reminders")
+      .update({ completed: nextCompleted })
+      .eq("id", reminderId);
+
+    if (error) {
+      toast.error("Failed to update reminder", { description: error.message });
+      return;
+    }
+    setReminders((prev) =>
+      prev.map((r) =>
+        r.id === reminderId ? { ...r, completed: nextCompleted } : r,
+      ),
+    );
+    toast.success("Reminder updated");
+  };
+
+  const uploadProjectAsset = async (file: File, folder: string): Promise<string> => {
+    const supabase = getSupabaseBrowserClient();
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+    const path = `${folder}/${Date.now()}-${safeName}`;
+    const { error } = await supabase.storage
+      .from("project-assets")
+      .upload(path, file, { upsert: false });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const { data } = supabase.storage.from("project-assets").getPublicUrl(path);
+    return data.publicUrl;
+  };
+
+  const addProject = async (project: ProjectDetail) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("projects").insert(mapProjectToDb(project));
+    if (error) {
+      toast.error("Could not add project", { description: error.message });
+      return;
+    }
+    setProjects((prev) => [...prev, project]);
+    toast.success("Project published", {
+      description: `${project.name} (${project.location}) is now live for all sales reps.`,
+    });
+  };
+
+  const updateProject = async (updated: ProjectDetail) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("projects")
+      .update({ ...mapProjectToDb(updated), updated_at: new Date().toISOString() })
+      .eq("id", updated.id);
+    if (error) {
+      toast.error("Could not update project", { description: error.message });
+      return;
+    }
+    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    toast.success("Project updated", {
+      description: `${updated.name} synced for all sales reps.`,
+    });
+  };
+
+  const deleteProject = async (projectId: string) => {
+    const target = projects.find((p) => p.id === projectId);
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("projects").delete().eq("id", projectId);
+    if (error) {
+      toast.error("Could not delete project", { description: error.message });
+      return;
+    }
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    if (target) {
+      toast.success("Project removed", {
+        description: `${target.name} was removed from the directory.`,
+      });
+    }
+  };
+
+  const addSalesRep = async (input: {
+    name: string;
+    email: string;
+    password: string;
+    initials: string;
+    avatarColor: SalesRep["avatarColor"];
+    assignedProjects: string[];
+  }) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("admin_create_sales_rep", {
+      p_full_name: input.name,
+      p_email: input.email,
+      p_password: input.password,
+      p_initials: input.initials,
+      p_avatar_color: input.avatarColor,
+      p_assigned_projects: input.assignedProjects,
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? "Failed to create sales representative.");
+    }
+    const created = mapProfileToUser(data as DbProfileRow) as SalesRep;
+    setSalesReps((prev) =>
+      prev.some((r) => r.id === created.id) ? prev : [...prev, created],
+    );
+    toast.success("Sales Rep added", {
+      description: `${created.name} (${created.email}) can now sign in and receive leads.`,
+    });
+    return created;
+  };
+
+  const removeSalesRep = async (repId: string) => {
+    const target = salesReps.find((r) => r.id === repId);
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.rpc("admin_remove_sales_rep", {
+      p_rep_id: repId,
+    });
+    if (error) {
+      toast.error("Failed to remove sales rep", { description: error.message });
+      return;
+    }
+    setSalesReps((prev) => prev.filter((r) => r.id !== repId));
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.assignedTo === repId ? { ...l, assignedTo: "unassigned" } : l,
+      ),
+    );
+    if (target) {
+      toast.success("Sales Rep removed", {
+        description: `${target.name} deactivated. Their leads were moved to Unassigned.`,
+      });
+    }
+  };
+
+  return {
+    authReady,
+    loadingData,
+    liveStatus,
+    currentUser,
+    salesReps,
+    projects,
+    leads,
+    reminders,
+    activities,
+    signIn,
+    signOut,
+    saveLead,
+    changeStage,
+    assignRep,
+    createLead,
+    toggleReminder,
+    uploadProjectAsset,
+    addProject,
+    updateProject,
+    deleteProject,
+    addSalesRep,
+    removeSalesRep,
+  };
+}

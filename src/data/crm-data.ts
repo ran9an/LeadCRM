@@ -128,7 +128,6 @@ export interface SalesRep {
   id: string;
   name: string;
   email: string;
-  password: string;
   role: "Sales Representative";
   company: string;
   initials: string;
@@ -140,11 +139,20 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  password: string;
   role: "Admin";
   company: string;
   initials: string;
   avatarColor: "neutral" | "blue" | "lime" | "pink";
+}
+
+export interface LeadActivity {
+  id: string;
+  leadId: string;
+  actorId?: string;
+  actorName: string;
+  actionType: string;
+  summary: string;
+  createdAt: string;
 }
 
 export type CrmUser = SalesRep | AdminUser;
@@ -153,7 +161,6 @@ export const ADMIN_USER: AdminUser = {
   id: "admin-rakesh",
   name: "Rakesh Sharma",
   email: "admin@alokadevelopers.com",
-  password: "admin@2026",
   role: "Admin",
   company: "Aloka Developers",
   initials: "RS",
@@ -165,7 +172,6 @@ export const SALES_REPS: SalesRep[] = [
     id: "rep-ranjan",
     name: "Ranjan Jena",
     email: "ranjan@alokadevelopers.com",
-    password: "aloka@2026",
     role: "Sales Representative",
     company: "Aloka Developers",
     initials: "RJ",
@@ -176,7 +182,6 @@ export const SALES_REPS: SalesRep[] = [
     id: "rep-arjun",
     name: "Arjun Mehta",
     email: "arjun@alokadevelopers.com",
-    password: "aloka@2026",
     role: "Sales Representative",
     company: "Aloka Developers",
     initials: "AM",

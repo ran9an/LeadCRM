@@ -6,11 +6,9 @@ import {
   RiLockPasswordLine,
   RiLoginBoxLine,
   RiMailLine,
-  RiShieldCheckLine,
   RiUserLine,
 } from "@remixicon/react";
 import { ThemeToggle } from "@/components/application/theme/theme-toggle";
-import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
@@ -19,72 +17,45 @@ import {
   SegmentedControlItem,
 } from "@/components/base/segmented-control/segmented-control";
 import { AlokaBrandLogo } from "@/components/crm/aloka-brand-logo";
-import { ADMIN_USER, type CrmUser, type SalesRep } from "@/data/crm-data";
 
 type PortalRole = "rep" | "admin";
 
 export function SalesRepSignIn({
-  salesReps,
   onSignIn,
 }: {
-  salesReps: SalesRep[];
-  onSignIn: (user: CrmUser) => void;
+  onSignIn: (email: string, password: string) => Promise<void>;
 }) {
   const [portalRole, setPortalRole] = useState<PortalRole>("rep");
-  const [email, setEmail] = useState(
-    salesReps[0]?.email ?? "ranjan@alokadevelopers.com",
-  );
-  const [password, setPassword] = useState(
-    salesReps[0]?.password ?? "aloka@2026",
-  );
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSwitchPortal = (nextRole: PortalRole) => {
     setPortalRole(nextRole);
     setError(null);
-    if (nextRole === "admin") {
-      setEmail(ADMIN_USER.email);
-      setPassword(ADMIN_USER.password);
-    } else {
-      setEmail(salesReps[0]?.email ?? "");
-      setPassword(salesReps[0]?.password ?? "");
-    }
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (
-      ADMIN_USER.email.toLowerCase() === normalizedEmail &&
-      ADMIN_USER.password === password
-    ) {
-      setError(null);
-      onSignIn(ADMIN_USER);
+    if (!email.trim() || !password) {
+      setError("Please enter your work email and password.");
       return;
     }
 
-    const matchedRep = salesReps.find(
-      (rep) =>
-        rep.email.toLowerCase() === normalizedEmail &&
-        rep.password === password,
-    );
-
-    if (!matchedRep) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onSignIn(email, password);
+    } catch (err) {
       setError(
-        "Invalid email or password. Please check your Aloka CRM credentials.",
+        err instanceof Error
+          ? err.message
+          : "Invalid email or password. Please check your Aloka CRM credentials.",
       );
-      return;
+    } finally {
+      setSubmitting(false);
     }
-
-    setError(null);
-    onSignIn(matchedRep);
-  };
-
-  const handleQuickSelect = (user: CrmUser) => {
-    setEmail(user.email);
-    setPassword(user.password);
-    setError(null);
   };
 
   return (
@@ -147,7 +118,11 @@ export function SalesRepSignIn({
               setEmail(value);
               if (error) setError(null);
             }}
-            placeholder="name@alokadevelopers.com"
+            placeholder={
+              portalRole === "admin"
+                ? "admin@alokadevelopers.com"
+                : "name@alokadevelopers.com"
+            }
             leadingIcon={RiMailLine}
             autoComplete="email"
           />
@@ -180,52 +155,16 @@ export function SalesRepSignIn({
             variant="primary"
             size="medium"
             leadingIcon={RiLoginBoxLine}
+            disabled={submitting}
             className="mt-1 w-full justify-center"
           >
-            {portalRole === "admin" ? "Sign In to Admin Panel" : "Sign In to My Leads"}
+            {submitting
+              ? "Signing in..."
+              : portalRole === "admin"
+                ? "Sign In to Admin Panel"
+                : "Sign In to My Leads"}
           </Button>
         </form>
-
-        <div className="mt-6 border-t border-separator-border pt-4">
-          <div className="mb-2.5 flex items-center gap-1.5 text-caption-1-semibold text-text-secondary">
-            <RiShieldCheckLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-            <span>
-              {portalRole === "admin" ? "Admin Demo Credentials" : "Sales Rep Demo Credentials"}
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {(portalRole === "admin" ? [ADMIN_USER] : salesReps).map((user) => {
-              const isSelected = email.trim().toLowerCase() === user.email.toLowerCase();
-              return (
-                <button
-                  key={user.id}
-                  type="button"
-                  onClick={() => handleQuickSelect(user)}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-start transition-colors outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring ${
-                    isSelected
-                      ? "border-accent-500 bg-background-primary-default"
-                      : "border-border-button-default bg-background-primary-default/50 hover:bg-background-primary-hover"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Avatar size="sm" color={user.avatarColor} initials={user.initials} />
-                    <div className="min-w-0">
-                      <p className="truncate text-body-medium text-text-primary">
-                        {user.name}
-                      </p>
-                      <p className="truncate text-caption-1-regular text-text-tertiary">
-                        {user.email}
-                      </p>
-                    </div>
-                  </div>
-                  <Chip variant="subtle" color={isSelected ? "blue" : "neutral"}>
-                    {isSelected ? "Selected" : "Fill"}
-                  </Chip>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </div>
   );

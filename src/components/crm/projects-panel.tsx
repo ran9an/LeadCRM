@@ -141,19 +141,22 @@ export function ProjectsPanel({
   onAddProject,
   onUpdateProject,
   onDeleteProject,
+  onUploadAsset,
 }: {
   projects: ProjectDetail[];
   leads: Lead[];
   isAdmin: boolean;
-  onAddProject: (project: ProjectDetail) => void;
-  onUpdateProject: (project: ProjectDetail) => void;
-  onDeleteProject: (projectId: string) => void;
+  onAddProject: (project: ProjectDetail) => void | Promise<void>;
+  onUpdateProject: (project: ProjectDetail) => void | Promise<void>;
+  onDeleteProject: (projectId: string) => void | Promise<void>;
+  onUploadAsset?: (file: File, folder: string) => Promise<string>;
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | ProjectStatus>("All");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectDetail | null>(null);
   const [form, setForm] = useState<ProjectFormState>(EMPTY_FORM);
+  const [uploadingAsset, setUploadingAsset] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [previewAsset, setPreviewAsset] = useState<{
     title: string;
@@ -199,21 +202,32 @@ export function ProjectsPanel({
   const handleImageFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     if (files.length === 0) return;
+    setUploadingAsset(true);
     const added: string[] = [];
-    for (const file of files) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error(`${file.name} is over 2 MB`, {
-          description: "Please upload compressed images under 2 MB or paste an image URL.",
-        });
-        continue;
+    try {
+      for (const file of files) {
+        if (file.size > 5 * 1024 * 1024) {
+          toast.error(`${file.name} is over 5 MB`, {
+            description: "Please upload images under 5 MB or paste an image URL.",
+          });
+          continue;
+        }
+        const url = onUploadAsset
+          ? await onUploadAsset(file, "photos")
+          : await readFileAsDataUrl(file);
+        added.push(url);
       }
-      const dataUrl = await readFileAsDataUrl(file);
-      added.push(dataUrl);
+      if (added.length > 0) {
+        setForm((prev) => ({ ...prev, images: [...prev.images, ...added] }));
+      }
+    } catch (err) {
+      toast.error("Photo upload failed", {
+        description: err instanceof Error ? err.message : "Could not upload image.",
+      });
+    } finally {
+      setUploadingAsset(false);
+      event.target.value = "";
     }
-    if (added.length > 0) {
-      setForm((prev) => ({ ...prev, images: [...prev.images, ...added] }));
-    }
-    event.target.value = "";
   };
 
   const handleDocUpload = async (
@@ -222,28 +236,39 @@ export function ProjectsPanel({
   ) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      toast.error(`${file.name} is over 3 MB`, {
-        description: "Upload a file under 3 MB or paste a hosted link instead.",
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error(`${file.name} is over 10 MB`, {
+        description: "Upload a file under 10 MB or paste a hosted link instead.",
       });
       event.target.value = "";
       return;
     }
-    const dataUrl = await readFileAsDataUrl(file);
-    if (kind === "brochure") {
-      setForm((prev) => ({
-        ...prev,
-        brochureUrl: dataUrl,
-        brochureName: file.name,
-      }));
-    } else {
-      setForm((prev) => ({
-        ...prev,
-        layoutPlanUrl: dataUrl,
-        layoutPlanName: file.name,
-      }));
+    setUploadingAsset(true);
+    try {
+      const url = onUploadAsset
+        ? await onUploadAsset(file, kind === "brochure" ? "brochures" : "layouts")
+        : await readFileAsDataUrl(file);
+      if (kind === "brochure") {
+        setForm((prev) => ({
+          ...prev,
+          brochureUrl: url,
+          brochureName: file.name,
+        }));
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          layoutPlanUrl: url,
+          layoutPlanName: file.name,
+        }));
+      }
+    } catch (err) {
+      toast.error("File upload failed", {
+        description: err instanceof Error ? err.message : "Could not upload file.",
+      });
+    } finally {
+      setUploadingAsset(false);
+      event.target.value = "";
     }
-    event.target.value = "";
   };
 
   const handleAddImageUrl = () => {
@@ -940,9 +965,14 @@ export function ProjectsPanel({
               <Button
                 variant="primary"
                 leadingIcon={editingProject ? RiEditLine : RiAddLine}
+                disabled={uploadingAsset}
                 onClick={handleSave}
               >
-                {editingProject ? "Save Project" : "Publish Project"}
+                {uploadingAsset
+                  ? "Uploading media..."
+                  : editingProject
+                    ? "Save Project"
+                    : "Publish Project"}
               </Button>
             </ModalFooter>
           </>

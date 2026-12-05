@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import {
   RiCalendarLine,
+  RiHistoryLine,
   RiMailLine,
   RiMapPinLine,
   RiPhoneLine,
   RiUserReceived2Line,
+  RiWhatsappLine,
 } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
@@ -29,6 +31,7 @@ import {
   STAGE_CONFIG,
   type CallDisposition,
   type Lead,
+  type LeadActivity,
   type LeadStage,
   type PlotProject,
   type PlotSizePref,
@@ -88,6 +91,7 @@ export function LeadDetailDrawer({
   onSave,
   salesReps,
   projectNames = DEFAULT_PROJECT_NAMES,
+  activities = [],
 }: {
   lead: Lead | null;
   isOpen: boolean;
@@ -95,6 +99,7 @@ export function LeadDetailDrawer({
   onSave: (updated: Lead) => void;
   salesReps?: SalesRep[];
   projectNames?: PlotProject[];
+  activities?: LeadActivity[];
 }) {
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
@@ -177,10 +182,30 @@ export function LeadDetailDrawer({
             </div>
 
             {/* Contact Details */}
-            <div className="grid grid-cols-1 gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3 text-body-regular text-text-secondary">
-              <div className="flex items-center gap-2.5">
-                <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+            <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-primary-default p-3 text-body-regular text-text-secondary">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                  <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href={`tel:${lead.phone.replace(/\s+/g, "")}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover"
+                  >
+                    <RiPhoneLine className="size-3.5" aria-hidden />
+                    <span>Call</span>
+                  </a>
+                  <a
+                    href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover"
+                  >
+                    <RiWhatsappLine className="size-3.5 text-status-lime-text" aria-hidden />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
               </div>
               <div className="flex items-center gap-2.5">
                 <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
@@ -377,6 +402,38 @@ export function LeadDetailDrawer({
                 rows={3}
               />
             </div>
+
+            {activities.length > 0 && (
+              <>
+                <Divider />
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <RiHistoryLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                    <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                      Real-Time Activity Log
+                    </h3>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {activities.slice(0, 8).map((act) => (
+                      <div
+                        key={act.id}
+                        className="rounded-xl border border-separator-border bg-background-primary-default px-3 py-2 text-caption-1-regular"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-text-primary">
+                            {act.actorName || "System"}
+                          </span>
+                          <span className="text-text-tertiary">
+                            {new Date(act.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-text-secondary">{act.summary}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </DrawerBody>
           <DrawerFooter>
             <Button variant="secondary" onClick={close}>
