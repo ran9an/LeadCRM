@@ -23,6 +23,7 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { Switch } from "@/components/base/switch/switch";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
+  DEFAULT_PROJECT_NAMES,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
   STAGE_CONFIG,
@@ -55,12 +56,6 @@ const DISPOSITIONS: CallDisposition[] = [
   "Switched Off",
   "Not Interested",
 ];
-const DEFAULT_PROJECTS: PlotProject[] = [
-  "Greenfield Meadows",
-  "Lakeside Enclave",
-  "Oakridge Plots",
-  "Sunrise Valley",
-];
 const PLOT_SIZES: PlotSizePref[] = [
   "30×40 (1200 sq.ft)",
   "30×50 (1500 sq.ft)",
@@ -92,7 +87,7 @@ export function LeadDetailDrawer({
   onOpenChange,
   onSave,
   salesReps,
-  projectNames = DEFAULT_PROJECTS,
+  projectNames = DEFAULT_PROJECT_NAMES,
 }: {
   lead: Lead | null;
   isOpen: boolean;
@@ -104,7 +99,7 @@ export function LeadDetailDrawer({
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
   const [callOutcome, setCallOutcome] = useState<CallDisposition>("Not Called Yet");
-  const [project, setProject] = useState<PlotProject>("Greenfield Meadows");
+  const [project, setProject] = useState<PlotProject>(DEFAULT_PROJECT_NAMES[0]);
   const [plotSize, setPlotSize] = useState<PlotSizePref>("30×40 (1200 sq.ft)");
   const [visitStatus, setVisitStatus] = useState<SiteVisitStatus>("None");
   const [visitDate, setVisitDate] = useState("");

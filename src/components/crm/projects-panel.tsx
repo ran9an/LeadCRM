@@ -1,14 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import {
   RiAddLine,
   RiBuilding2Line,
+  RiCloseLine,
   RiDeleteBinLine,
+  RiDownloadLine,
   RiEditLine,
+  RiExternalLinkLine,
   RiFileCopyLine,
+  RiFileTextLine,
+  RiImageAddLine,
+  RiLayoutGridLine,
   RiMapPinLine,
   RiShieldCheckLine,
+  RiUpload2Line,
 } from "@remixicon/react";
 import { Chip, type ChipColor } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
@@ -52,6 +59,14 @@ interface ProjectFormState {
   plotSizesText: string;
   status: ProjectStatus;
   amenitiesText: string;
+  nearbyLocationsText: string;
+  images: string[];
+  imageUrlInput: string;
+  googleMapUrl: string;
+  brochureUrl: string;
+  brochureName: string;
+  layoutPlanUrl: string;
+  layoutPlanName: string;
   highlights: string;
 }
 
@@ -61,10 +76,18 @@ const EMPTY_FORM: ProjectFormState = {
   reraNumber: "",
   totalPlots: "120",
   availablePlots: "40",
-  pricePerSqFt: "₹4,000 / sq.ft",
+  pricePerSqFt: "Update rate / sq.ft",
   plotSizesText: "30×40 (1200 sq.ft), 40×60 (2400 sq.ft)",
   status: "Active",
-  amenitiesText: "Clubhouse, Concrete Roads, Underground Cabling, 24/7 Security",
+  amenitiesText: "Gated Community, Concrete Roads, Underground Cabling, 24/7 Security",
+  nearbyLocationsText: "Main Highway, School, Hospital",
+  images: [],
+  imageUrlInput: "",
+  googleMapUrl: "",
+  brochureUrl: "",
+  brochureName: "",
+  layoutPlanUrl: "",
+  layoutPlanName: "",
   highlights: "",
 };
 
@@ -79,6 +102,14 @@ function toFormState(project: ProjectDetail): ProjectFormState {
     plotSizesText: project.plotSizes.join(", "),
     status: project.status,
     amenitiesText: project.amenities.join(", "),
+    nearbyLocationsText: project.nearbyLocations.join(", "),
+    images: project.images ?? [],
+    imageUrlInput: "",
+    googleMapUrl: project.googleMapUrl ?? "",
+    brochureUrl: project.brochureUrl ?? "",
+    brochureName: project.brochureName ?? "",
+    layoutPlanUrl: project.layoutPlanUrl ?? "",
+    layoutPlanName: project.layoutPlanName ?? "",
     highlights: project.highlights,
   };
 }
@@ -88,6 +119,19 @@ function splitTags(raw: string): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function isImageUrl(url: string): boolean {
+  return url.startsWith("data:image/") || /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url);
 }
 
 export function ProjectsPanel({
@@ -111,6 +155,10 @@ export function ProjectsPanel({
   const [editingProject, setEditingProject] = useState<ProjectDetail | null>(null);
   const [form, setForm] = useState<ProjectFormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const [previewAsset, setPreviewAsset] = useState<{
+    title: string;
+    url: string;
+  } | null>(null);
 
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -121,6 +169,7 @@ export function ProjectsPanel({
           p.name.toLowerCase().includes(q) ||
           p.location.toLowerCase().includes(q) ||
           p.reraNumber.toLowerCase().includes(q) ||
+          p.nearbyLocations.some((n) => n.toLowerCase().includes(q)) ||
           p.highlights.toLowerCase().includes(q)
         );
       }
@@ -147,6 +196,66 @@ export function ProjectsPanel({
     setModalOpen(true);
   };
 
+  const handleImageFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0) return;
+    const added: string[] = [];
+    for (const file of files) {
+      if (file.size > 2 * 1024 * 1024) {
+        toast.error(`${file.name} is over 2 MB`, {
+          description: "Please upload compressed images under 2 MB or paste an image URL.",
+        });
+        continue;
+      }
+      const dataUrl = await readFileAsDataUrl(file);
+      added.push(dataUrl);
+    }
+    if (added.length > 0) {
+      setForm((prev) => ({ ...prev, images: [...prev.images, ...added] }));
+    }
+    event.target.value = "";
+  };
+
+  const handleDocUpload = async (
+    event: ChangeEvent<HTMLInputElement>,
+    kind: "brochure" | "layout",
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error(`${file.name} is over 3 MB`, {
+        description: "Upload a file under 3 MB or paste a hosted link instead.",
+      });
+      event.target.value = "";
+      return;
+    }
+    const dataUrl = await readFileAsDataUrl(file);
+    if (kind === "brochure") {
+      setForm((prev) => ({
+        ...prev,
+        brochureUrl: dataUrl,
+        brochureName: file.name,
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        layoutPlanUrl: dataUrl,
+        layoutPlanName: file.name,
+      }));
+    }
+    event.target.value = "";
+  };
+
+  const handleAddImageUrl = () => {
+    const url = form.imageUrlInput.trim();
+    if (!url) return;
+    setForm((prev) => ({
+      ...prev,
+      images: [...prev.images, url],
+      imageUrlInput: "",
+    }));
+  };
+
   const handleSave = () => {
     const name = form.name.trim();
     const location = form.location.trim();
@@ -162,6 +271,7 @@ export function ProjectsPanel({
     );
     const plotSizes = splitTags(form.plotSizesText);
     const amenities = splitTags(form.amenitiesText);
+    const nearbyLocations = splitTags(form.nearbyLocationsText);
 
     const payload: ProjectDetail = {
       id: editingProject?.id ?? `PRJ-${Math.floor(105 + Math.random() * 890)}`,
@@ -174,6 +284,13 @@ export function ProjectsPanel({
       plotSizes: plotSizes.length > 0 ? plotSizes : ["30×40 (1200 sq.ft)"],
       status: form.status,
       amenities: amenities.length > 0 ? amenities : ["Gated Layout"],
+      nearbyLocations,
+      images: form.images,
+      googleMapUrl: form.googleMapUrl.trim() || undefined,
+      brochureUrl: form.brochureUrl.trim() || undefined,
+      brochureName: form.brochureName.trim() || undefined,
+      layoutPlanUrl: form.layoutPlanUrl.trim() || undefined,
+      layoutPlanName: form.layoutPlanName.trim() || undefined,
       highlights:
         form.highlights.trim() ||
         "Approved plotted development with clear title and ready infrastructure.",
@@ -188,17 +305,29 @@ export function ProjectsPanel({
   };
 
   const handleCopyPitch = async (project: ProjectDetail) => {
-    const summary = [
+    const lines = [
       `${project.name} — ${project.location}`,
-      `Status: ${project.status} | Price: ${project.pricePerSqFt}`,
+      `Status: ${project.status} | Rate: ${project.pricePerSqFt}`,
       `Available Plots: ${project.availablePlots} / ${project.totalPlots}`,
       `Plot Sizes: ${project.plotSizes.join(", ")}`,
       `RERA: ${project.reraNumber}`,
+      project.nearbyLocations.length > 0
+        ? `Nearby: ${project.nearbyLocations.join(", ")}`
+        : "",
+      project.googleMapUrl && !project.googleMapUrl.startsWith("data:")
+        ? `Google Map: ${project.googleMapUrl}`
+        : "",
+      project.brochureUrl && !project.brochureUrl.startsWith("data:")
+        ? `Brochure: ${project.brochureUrl}`
+        : "",
+      project.layoutPlanUrl && !project.layoutPlanUrl.startsWith("data:")
+        ? `Layout Plan: ${project.layoutPlanUrl}`
+        : "",
       `Highlights: ${project.highlights}`,
-    ].join("\n");
+    ].filter(Boolean);
 
     try {
-      await navigator.clipboard.writeText(summary);
+      await navigator.clipboard.writeText(lines.join("\n"));
       toast.success("Project brief copied", {
         description: `${project.name} details copied for quick sharing.`,
       });
@@ -207,6 +336,21 @@ export function ProjectsPanel({
         description: `${project.location} · ${project.pricePerSqFt} · ${project.availablePlots} plots available.`,
       });
     }
+  };
+
+  const openDocument = (title: string, url: string, fileName?: string) => {
+    if (isImageUrl(url)) {
+      setPreviewAsset({ title, url });
+      return;
+    }
+    if (url.startsWith("data:")) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName || `${title.toLowerCase().replace(/\s+/g, "-")}.pdf`;
+      link.click();
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -218,7 +362,7 @@ export function ProjectsPanel({
               Aloka Plot Projects Directory
             </h2>
             <Chip variant="subtle" color="blue">
-              {projects.length} Projects
+              {projects.length} {projects.length === 1 ? "Project" : "Projects"}
             </Chip>
             <Chip variant="subtle" color="lime">
               {totalAvailable} Plots Available
@@ -226,19 +370,19 @@ export function ProjectsPanel({
           </div>
           <p className="text-caption-1-regular text-text-tertiary">
             {isAdmin
-              ? "Add new projects or update plot availability, RERA IDs, and pricing. Changes appear immediately for all sales reps."
-              : "Quick-reference project specs, RERA numbers, plot sizes, pricing, and availability for prospect calls."}
+              ? "Manage project photos, Google Maps, brochures, layout plans, nearby locations, and amenities. Changes appear immediately for all sales reps."
+              : "Quick-reference project specs, pictures, Google Map, brochure, layout plan, nearby locations, and amenities."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="Search projects"
-            placeholder="Search project, city, or RERA..."
+            placeholder="Search project, location, nearby..."
             size="small"
             value={search}
             onChange={setSearch}
-            className="w-60"
+            className="w-64"
           />
           {isAdmin && (
             <Button
@@ -346,6 +490,98 @@ export function ProjectsPanel({
                     </div>
                   </div>
 
+                  {/* Project Pictures Strip */}
+                  {project.images && project.images.length > 0 && (
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {project.images.map((src, idx) => (
+                        <button
+                          key={`${project.id}-img-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            setPreviewAsset({
+                              title: `${project.name} — Photo ${idx + 1}`,
+                              url: src,
+                            })
+                          }
+                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"
+                        >
+                          <img
+                            src={src}
+                            alt={`${project.name} photo ${idx + 1}`}
+                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quick Resource Actions: Google Map, Brochure, Layout Plan */}
+                  {(project.googleMapUrl || project.brochureUrl || project.layoutPlanUrl) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {project.googleMapUrl && (
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiMapPinLine}
+                          trailingIcon={RiExternalLinkLine}
+                          onClick={() =>
+                            window.open(
+                              project.googleMapUrl,
+                              "_blank",
+                              "noopener,noreferrer",
+                            )
+                          }
+                        >
+                          Google Map
+                        </Button>
+                      )}
+                      {project.brochureUrl && (
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiFileTextLine}
+                          trailingIcon={
+                            project.brochureUrl.startsWith("data:")
+                              ? RiDownloadLine
+                              : RiExternalLinkLine
+                          }
+                          onClick={() =>
+                            openDocument(
+                              `${project.name} Brochure`,
+                              project.brochureUrl!,
+                              project.brochureName,
+                            )
+                          }
+                        >
+                          Brochure
+                        </Button>
+                      )}
+                      {project.layoutPlanUrl && (
+                        <Button
+                          variant="secondary"
+                          size="small"
+                          leadingIcon={RiLayoutGridLine}
+                          trailingIcon={
+                            isImageUrl(project.layoutPlanUrl)
+                              ? undefined
+                              : project.layoutPlanUrl.startsWith("data:")
+                                ? RiDownloadLine
+                                : RiExternalLinkLine
+                          }
+                          onClick={() =>
+                            openDocument(
+                              `${project.name} Layout Plan`,
+                              project.layoutPlanUrl!,
+                              project.layoutPlanName,
+                            )
+                          }
+                        >
+                          Layout Plan
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-3 gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5">
                     <div>
                       <p className="text-caption-1-regular text-text-tertiary">
@@ -391,6 +627,21 @@ export function ProjectsPanel({
                     </div>
                   </div>
 
+                  {project.nearbyLocations.length > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-caption-1-medium text-text-secondary">
+                        Nearby Locations
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {project.nearbyLocations.map((loc) => (
+                          <Chip key={loc} variant="subtle" color="purple">
+                            {loc}
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-col gap-1.5">
                     <p className="text-caption-1-medium text-text-secondary">
                       Amenities
@@ -415,24 +666,25 @@ export function ProjectsPanel({
         </div>
       )}
 
+      {/* Admin Add / Edit Project Modal */}
       <Modal
         isOpen={modalOpen}
         onOpenChange={setModalOpen}
-        size="md"
+        size="lg"
         aria-label={editingProject ? "Edit project" : "Add new project"}
       >
         {({ close }) => (
           <>
             <ModalHeader
               title={editingProject ? `Edit ${editingProject.name}` : "Add New Plot Project"}
-              description="Published projects are immediately visible in every sales rep's Projects quick-reference menu."
+              description="Add project photos, Google Map link, brochure, layout plan, nearby locations, and amenities."
             />
-            <ModalBody className="flex flex-col gap-3.5">
+            <ModalBody className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label="Project Name"
                   isRequired
-                  placeholder="e.g., Emerald Greens"
+                  placeholder="e.g., Aloka Green County"
                   value={form.name}
                   onChange={(v) => {
                     setForm((prev) => ({ ...prev, name: v }));
@@ -442,7 +694,7 @@ export function ProjectsPanel({
                 <Input
                   label="Location"
                   isRequired
-                  placeholder="e.g., Devanahalli, Bengaluru"
+                  placeholder="e.g., Bhubaneswar, Odisha"
                   value={form.location}
                   onChange={(v) => {
                     setForm((prev) => ({ ...prev, location: v }));
@@ -453,8 +705,8 @@ export function ProjectsPanel({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
-                  label="RERA / Approval Number"
-                  placeholder="PRM/KA/RERA/..."
+                  label="RERA / ORERA Number"
+                  placeholder="ORERA / RERA ID"
                   value={form.reraNumber}
                   onChange={(v) => setForm((prev) => ({ ...prev, reraNumber: v }))}
                 />
@@ -511,15 +763,165 @@ export function ProjectsPanel({
               />
 
               <Input
-                label="Key Amenities (comma-separated)"
-                placeholder="Clubhouse, Concrete Roads, 24/7 Security"
+                label="Nearby Locations (comma-separated)"
+                placeholder="NH-16 Highway (5 mins), Airport (20 mins), School (10 mins)"
+                value={form.nearbyLocationsText}
+                onChange={(v) =>
+                  setForm((prev) => ({ ...prev, nearbyLocationsText: v }))
+                }
+              />
+
+              <Input
+                label="Amenities (comma-separated)"
+                placeholder="Clubhouse, Concrete Roads, Underground Cabling, 24/7 Security"
                 value={form.amenitiesText}
                 onChange={(v) => setForm((prev) => ({ ...prev, amenitiesText: v }))}
               />
 
+              {/* Project Pictures */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-caption-1-medium text-text-primary">
+                    <RiImageAddLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                    <span>Project Pictures</span>
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                    <RiUpload2Line className="size-3.5" aria-hidden />
+                    <span>Upload Photos</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleImageFiles}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-end gap-2">
+                  <Input
+                    label="Or paste image URL"
+                    placeholder="https://..."
+                    value={form.imageUrlInput}
+                    onChange={(v) =>
+                      setForm((prev) => ({ ...prev, imageUrlInput: v }))
+                    }
+                  />
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={handleAddImageUrl}
+                    disabled={!form.imageUrlInput.trim()}
+                  >
+                    Add
+                  </Button>
+                </div>
+
+                {form.images.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {form.images.map((src, idx) => (
+                      <div
+                        key={`form-img-${idx}`}
+                        className="relative h-16 w-24 overflow-hidden rounded-xl border border-separator-border"
+                      >
+                        <img
+                          src={src}
+                          alt={`Upload ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove photo ${idx + 1}`}
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              images: prev.images.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          className="absolute end-1 top-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-background-primary-default/90 text-text-primary shadow-xs"
+                        >
+                          <RiCloseLine className="size-3.5" aria-hidden />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Google Map, Brochure & Layout Plan */}
+              <Input
+                label="Google Map Link"
+                placeholder="https://maps.google.com/?q=..."
+                leadingIcon={RiMapPinLine}
+                value={form.googleMapUrl}
+                onChange={(v) => setForm((prev) => ({ ...prev, googleMapUrl: v }))}
+              />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-caption-1-medium text-text-primary">
+                      Brochure (URL or PDF/Image)
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                      <RiUpload2Line className="size-3.5" aria-hidden />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        onChange={(e) => handleDocUpload(e, "brochure")}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  <Input
+                    aria-label="Brochure URL"
+                    placeholder="https://... or uploaded file"
+                    value={form.brochureName || form.brochureUrl}
+                    onChange={(v) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        brochureUrl: v,
+                        brochureName: "",
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-caption-1-medium text-text-primary">
+                      Layout Plan (URL or Image/PDF)
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                      <RiUpload2Line className="size-3.5" aria-hidden />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={(e) => handleDocUpload(e, "layout")}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  <Input
+                    aria-label="Layout Plan URL"
+                    placeholder="https://... or uploaded file"
+                    value={form.layoutPlanName || form.layoutPlanUrl}
+                    onChange={(v) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        layoutPlanUrl: v,
+                        layoutPlanName: "",
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
               <Textarea
                 label="Sales Pitch & Highlights"
-                placeholder="USP, connectivity, facing availability, payment schedule..."
+                placeholder="USP, facing availability, payment schedule..."
                 value={form.highlights}
                 onChange={(v) => setForm((prev) => ({ ...prev, highlights: v }))}
                 rows={3}
@@ -541,6 +943,36 @@ export function ProjectsPanel({
                 onClick={handleSave}
               >
                 {editingProject ? "Save Project" : "Publish Project"}
+              </Button>
+            </ModalFooter>
+          </>
+        )}
+      </Modal>
+
+      {/* Lightbox Modal for Project Photos & Image Layout Plans */}
+      <Modal
+        isOpen={Boolean(previewAsset)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewAsset(null);
+        }}
+        size="lg"
+        aria-label={previewAsset?.title ?? "Asset preview"}
+      >
+        {({ close }) => (
+          <>
+            <ModalHeader title={previewAsset?.title ?? "Preview"} />
+            <ModalBody className="flex items-center justify-center">
+              {previewAsset && (
+                <img
+                  src={previewAsset.url}
+                  alt={previewAsset.title}
+                  className="max-h-[70vh] w-auto rounded-xl object-contain"
+                />
+              )}
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="secondary" onClick={close}>
+                Close
               </Button>
             </ModalFooter>
           </>

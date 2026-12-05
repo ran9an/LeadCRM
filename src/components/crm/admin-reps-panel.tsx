@@ -19,19 +19,13 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@/components/base/modal/modal";
-import type {
-  FollowUpReminder,
-  Lead,
-  PlotProject,
-  SalesRep,
+import {
+  DEFAULT_PROJECT_NAMES,
+  type FollowUpReminder,
+  type Lead,
+  type PlotProject,
+  type SalesRep,
 } from "@/data/crm-data";
-
-const DEFAULT_PROJECTS: PlotProject[] = [
-  "Greenfield Meadows",
-  "Lakeside Enclave",
-  "Oakridge Plots",
-  "Sunrise Valley",
-];
 
 const AVATAR_COLORS: ("blue" | "lime" | "pink" | "neutral")[] = [
   "blue",
@@ -52,7 +46,7 @@ export function AdminRepsPanel({
   salesReps,
   leads,
   reminders,
-  projectNames = DEFAULT_PROJECTS,
+  projectNames = DEFAULT_PROJECT_NAMES,
   onAddRep,
   onRemoveRep,
   onViewRepLeads,
@@ -72,7 +66,7 @@ export function AdminRepsPanel({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("aloka@2026");
   const [projects, setProjects] = useState<PlotProject[]>([
-    projectNames[0] ?? "Greenfield Meadows",
+    projectNames[0] ?? DEFAULT_PROJECT_NAMES[0],
   ]);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -109,14 +103,14 @@ export function AdminRepsPanel({
       company: "Aloka Developers",
       initials: computeInitials(trimmedName),
       avatarColor: AVATAR_COLORS[salesReps.length % AVATAR_COLORS.length],
-      assignedProjects: projects.length > 0 ? projects : ["Greenfield Meadows"],
+      assignedProjects: projects.length > 0 ? projects : [DEFAULT_PROJECT_NAMES[0]],
     };
 
     onAddRep(newRep);
     setName("");
     setEmail("");
     setPassword("aloka@2026");
-    setProjects(["Greenfield Meadows"]);
+    setProjects([projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]]);
     setFormError(null);
     setAddOpen(false);
   };

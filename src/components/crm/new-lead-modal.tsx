@@ -11,13 +11,14 @@ import {
 } from "@/components/base/modal/modal";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { Textarea } from "@/components/base/textarea/textarea";
-import type {
-  Lead,
-  LeadSource,
-  PlotProject,
-  PlotSizePref,
-  QualificationStatus,
-  SalesRep,
+import {
+  DEFAULT_PROJECT_NAMES,
+  type Lead,
+  type LeadSource,
+  type PlotProject,
+  type PlotSizePref,
+  type QualificationStatus,
+  type SalesRep,
 } from "@/data/crm-data";
 
 const SOURCES: LeadSource[] = [
@@ -28,12 +29,6 @@ const SOURCES: LeadSource[] = [
   "Housing.com",
   "Magicbricks",
   "99acres",
-];
-const DEFAULT_PROJECTS: PlotProject[] = [
-  "Greenfield Meadows",
-  "Lakeside Enclave",
-  "Oakridge Plots",
-  "Sunrise Valley",
 ];
 const PLOT_SIZES: PlotSizePref[] = [
   "30×40 (1200 sq.ft)",
@@ -50,7 +45,7 @@ export function NewLeadModal({
   onCreate,
   assignedToId,
   salesReps,
-  projectNames = DEFAULT_PROJECTS,
+  projectNames = DEFAULT_PROJECT_NAMES,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,7 +60,7 @@ export function NewLeadModal({
   const [email, setEmail] = useState("");
   const [source, setSource] = useState<LeadSource>("Referral");
   const [project, setProject] = useState<PlotProject>(
-    projectNames[0] ?? "Greenfield Meadows",
+    projectNames[0] ?? DEFAULT_PROJECT_NAMES[0],
   );
   const [plotSize, setPlotSize] = useState<PlotSizePref>("30×40 (1200 sq.ft)");
   const [qualification, setQualification] = useState<QualificationStatus>("Warm");
@@ -80,7 +75,7 @@ export function NewLeadModal({
     setCity("Bengaluru");
     setEmail("");
     setSource("Referral");
-    setProject("Greenfield Meadows");
+    setProject(projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]);
     setPlotSize("30×40 (1200 sq.ft)");
     setQualification("Warm");
     setNotes("");

@@ -52,7 +52,7 @@ import {
 
 type CrmSection = "overview" | "leads" | "pipeline" | "projects" | "reps" | "activities";
 const STORAGE_KEY = "aloka-crm-user-id";
-const PROJECTS_STORAGE_KEY = "aloka-crm-projects";
+const PROJECTS_STORAGE_KEY = "aloka-crm-projects-v2";
 
 export default function SalesRepCrmPage() {
   const [currentUser, setCurrentUser] = useState<CrmUser | null>(null);
