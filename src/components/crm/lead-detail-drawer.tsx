@@ -32,6 +32,7 @@ import {
   type PlotProject,
   type PlotSizePref,
   type QualificationStatus,
+  type SalesRep,
   type SiteVisitStatus,
 } from "@/data/crm-data";
 
@@ -90,11 +91,13 @@ export function LeadDetailDrawer({
   isOpen,
   onOpenChange,
   onSave,
+  salesReps,
 }: {
   lead: Lead | null;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (updated: Lead) => void;
+  salesReps?: SalesRep[];
 }) {
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
@@ -106,6 +109,7 @@ export function LeadDetailDrawer({
   const [visitTime, setVisitTime] = useState("");
   const [pickupRequired, setPickupRequired] = useState(false);
   const [nextFollowUp, setNextFollowUp] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
@@ -120,6 +124,7 @@ export function LeadDetailDrawer({
       setVisitTime(lead.siteVisit.time ?? "");
       setPickupRequired(Boolean(lead.siteVisit.pickupRequired));
       setNextFollowUp(lead.nextFollowUp);
+      setAssignedTo(lead.assignedTo);
       setNotes(lead.notes);
     }
   }, [lead]);
@@ -208,6 +213,25 @@ export function LeadDetailDrawer({
                     </SelectItem>
                   ))}
                 </Select>
+
+                {salesReps && (
+                  <Select
+                    label="Assigned Sales Rep"
+                    selectedKey={assignedTo || "unassigned"}
+                    onSelectionChange={(key) => {
+                      if (key) setAssignedTo(String(key));
+                    }}
+                  >
+                    <SelectItem key="unassigned" id="unassigned">
+                      Unassigned
+                    </SelectItem>
+                    {salesReps.map((rep) => (
+                      <SelectItem key={rep.id} id={rep.id}>
+                        {rep.name}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                )}
 
                 <Select
                   label="Qualification"
@@ -368,6 +392,7 @@ export function LeadDetailDrawer({
                   lastCallOutcome: callOutcome,
                   project,
                   plotSize,
+                  assignedTo: salesReps ? assignedTo || "unassigned" : lead.assignedTo,
                   nextFollowUp: nextFollowUp.trim() || "Updated",
                   followUpUrgency:
                     stage === "Booked" || stage === "Not Interested"

@@ -13,7 +13,7 @@ import { Avatar } from "@/components/base/avatar/avatar";
 import { Counter } from "@/components/base/badges/counter";
 import { Button } from "@/components/base/buttons/button";
 import { IconButton } from "@/components/base/buttons/icon-button";
-import type { SalesRep } from "@/data/crm-data";
+import type { CrmUser } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
 
 type IconComponent = ComponentType<{
@@ -91,12 +91,13 @@ export function SalesRepSidebar({
 }: {
   items: DashboardNavItem[];
   selected: string;
-  rep: SalesRep;
+  rep: CrmUser;
   onSignOut: () => void;
   mobile?: boolean;
   onClose?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const isAdmin = rep.role === "Admin";
 
   return (
     <aside
@@ -124,7 +125,7 @@ export function SalesRepSidebar({
                   {rep.company}
                 </p>
                 <p className="truncate text-caption-1-regular text-text-tertiary">
-                  Sales Rep Workspace
+                  {isAdmin ? "Admin Control Panel" : "Sales Rep Workspace"}
                 </p>
               </div>
             )}

@@ -50,6 +50,7 @@ import {
   type LeadSource,
   type LeadStage,
   type QualificationStatus,
+  type SalesRep,
 } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
 
@@ -98,6 +99,10 @@ export function LeadsTableCard({
   onSelectLead,
   onChangeStage,
   onLogCall,
+  salesReps,
+  repFilter = "All",
+  onRepFilterChange,
+  onAssignRep,
   className,
 }: {
   leads: Lead[];
@@ -106,6 +111,10 @@ export function LeadsTableCard({
   onSelectLead: (lead: Lead) => void;
   onChangeStage: (leadId: string, nextStage: LeadStage) => void;
   onLogCall: (lead: Lead) => void;
+  salesReps?: SalesRep[];
+  repFilter?: string;
+  onRepFilterChange?: (repId: string) => void;
+  onAssignRep?: (leadId: string, repId: string) => void;
   className?: string;
 }) {
   const [search, setSearch] = useState("");
@@ -123,6 +132,14 @@ export function LeadsTableCard({
       if (stageFilter !== "All" && lead.stage !== stageFilter) return false;
       if (sourceFilter !== "All" && lead.source !== sourceFilter) return false;
       if (qualFilter !== "All" && lead.qualification !== qualFilter) return false;
+      if (salesReps && repFilter !== "All") {
+        if (repFilter === "unassigned" && lead.assignedTo && lead.assignedTo !== "unassigned") {
+          return false;
+        }
+        if (repFilter !== "unassigned" && lead.assignedTo !== repFilter) {
+          return false;
+        }
+      }
       if (q) {
         const match =
           lead.name.toLowerCase().includes(q) ||
@@ -134,7 +151,7 @@ export function LeadsTableCard({
       }
       return true;
     });
-  }, [leads, search, stageFilter, sourceFilter, qualFilter]);
+  }, [leads, search, stageFilter, sourceFilter, qualFilter, salesReps, repFilter]);
 
   const columns = useMemo<ColumnDef<Lead>[]>(
     () => [
@@ -214,6 +231,42 @@ export function LeadsTableCard({
           );
         },
       },
+      ...(salesReps && onAssignRep
+        ? [
+            {
+              id: "assignedTo",
+              header: "Assigned Rep",
+              cell: ({ row }: { row: { original: Lead } }) => {
+                const lead = row.original;
+                const currentRepId =
+                  salesReps.some((r) => r.id === lead.assignedTo)
+                    ? lead.assignedTo
+                    : "unassigned";
+                return (
+                  <div className="min-w-[155px]">
+                    <Select
+                      aria-label={`Assign rep for ${lead.name}`}
+                      size="sm"
+                      selectedKey={currentRepId}
+                      onSelectionChange={(key) => {
+                        if (key) onAssignRep(lead.id, String(key));
+                      }}
+                    >
+                      <SelectItem key="unassigned" id="unassigned">
+                        Unassigned
+                      </SelectItem>
+                      {salesReps.map((rep) => (
+                        <SelectItem key={rep.id} id={rep.id}>
+                          {rep.name}
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  </div>
+                );
+              },
+            } satisfies ColumnDef<Lead>,
+          ]
+        : []),
       {
         accessorKey: "nextFollowUp",
         header: "Site Visit / Follow-up",
@@ -311,7 +364,7 @@ export function LeadsTableCard({
         },
       },
     ],
-    [onSelectLead, onChangeStage, onLogCall],
+    [onSelectLead, onChangeStage, onLogCall, salesReps, onAssignRep],
   );
 
   const table = useReactTable({
@@ -354,6 +407,32 @@ export function LeadsTableCard({
             }}
             className="w-56"
           />
+
+          {salesReps && onRepFilterChange && (
+            <Select
+              aria-label="Filter by sales rep"
+              size="sm"
+              selectedKey={repFilter}
+              onSelectionChange={(key) => {
+                if (key) {
+                  onRepFilterChange(String(key));
+                  setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                }
+              }}
+            >
+              <SelectItem key="All" id="All">
+                All Reps
+              </SelectItem>
+              <SelectItem key="unassigned" id="unassigned">
+                Unassigned
+              </SelectItem>
+              {salesReps.map((rep) => (
+                <SelectItem key={rep.id} id={rep.id}>
+                  {rep.name}
+                </SelectItem>
+              ))}
+            </Select>
+          )}
 
           <Select
             aria-label="Filter by source"

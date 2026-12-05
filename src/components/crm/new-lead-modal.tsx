@@ -17,6 +17,7 @@ import type {
   PlotProject,
   PlotSizePref,
   QualificationStatus,
+  SalesRep,
 } from "@/data/crm-data";
 
 const SOURCES: LeadSource[] = [
@@ -48,11 +49,13 @@ export function NewLeadModal({
   onOpenChange,
   onCreate,
   assignedToId,
+  salesReps,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (lead: Lead) => void;
   assignedToId: string;
+  salesReps?: SalesRep[];
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -62,6 +65,7 @@ export function NewLeadModal({
   const [project, setProject] = useState<PlotProject>("Greenfield Meadows");
   const [plotSize, setPlotSize] = useState<PlotSizePref>("30×40 (1200 sq.ft)");
   const [qualification, setQualification] = useState<QualificationStatus>("Warm");
+  const [selectedRepId, setSelectedRepId] = useState<string>(assignedToId);
   const [notes, setNotes] = useState("");
 
   const canSubmit = name.trim().length > 0 && phone.trim().length > 0;
@@ -192,6 +196,25 @@ export function NewLeadModal({
               onChange={setNotes}
               rows={3}
             />
+
+            {salesReps && (
+              <Select
+                label="Assign to Sales Representative"
+                selectedKey={selectedRepId}
+                onSelectionChange={(key) => {
+                  if (key) setSelectedRepId(String(key));
+                }}
+              >
+                <SelectItem key="unassigned" id="unassigned">
+                  Unassigned (Queue)
+                </SelectItem>
+                {salesReps.map((rep) => (
+                  <SelectItem key={rep.id} id={rep.id}>
+                    {rep.name} ({rep.email})
+                  </SelectItem>
+                ))}
+              </Select>
+            )}
           </ModalBody>
           <ModalFooter>
             <Button variant="secondary" onClick={close}>
@@ -201,6 +224,7 @@ export function NewLeadModal({
               variant="primary"
               disabled={!canSubmit}
               onClick={() => {
+                const targetAssignee = salesReps ? selectedRepId : assignedToId;
                 const newLead: Lead = {
                   id: `LD-${Math.floor(2050 + Math.random() * 900)}`,
                   name: name.trim(),
@@ -212,8 +236,8 @@ export function NewLeadModal({
                   qualification,
                   project,
                   plotSize,
-                  assignedTo: assignedToId,
-                  assignedBy: "Self-logged",
+                  assignedTo: targetAssignee,
+                  assignedBy: salesReps ? "Rakesh Sharma (Admin)" : "Self-logged",
                   assignedAt: "Just now",
                   lastCallOutcome: "Not Called Yet",
                   lastContact: "Just now",

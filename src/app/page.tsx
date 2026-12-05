@@ -11,6 +11,7 @@ import {
   RiMapPinLine,
   RiMenuLine,
   RiPhoneLine,
+  RiTeamLine,
   RiUserSearchLine,
   RiWalkLine,
 } from "@remixicon/react";
@@ -24,6 +25,7 @@ import { IconButton } from "@/components/base/buttons/icon-button";
 import { Drawer } from "@/components/base/drawer/drawer";
 import { toast } from "@/components/base/toast/toast";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
+import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
 import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
@@ -32,37 +34,47 @@ import { PipelineSummaryCard } from "@/components/crm/pipeline-summary-card";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
 import {
+  ADMIN_USER,
   INITIAL_LEADS,
   INITIAL_REMINDERS,
   QUALIFIED_LEADS_TREND_DATA,
   SALES_REPS,
   SITE_VISITS_TREND_DATA,
+  type CrmUser,
   type FollowUpReminder,
   type Lead,
   type LeadStage,
   type SalesRep,
 } from "@/data/crm-data";
 
-type CrmSection = "overview" | "leads" | "pipeline" | "activities";
-const STORAGE_KEY = "aloka-sales-rep-id";
+type CrmSection = "overview" | "leads" | "pipeline" | "reps" | "activities";
+const STORAGE_KEY = "aloka-crm-user-id";
 
 export default function SalesRepCrmPage() {
-  const [currentRep, setCurrentRep] = useState<SalesRep | null>(null);
+  const [currentUser, setCurrentUser] = useState<CrmUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [salesReps, setSalesReps] = useState<SalesRep[]>(SALES_REPS);
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [reminders, setReminders] = useState<FollowUpReminder[]>(INITIAL_REMINDERS);
   const [activeSection, setActiveSection] = useState<CrmSection>("overview");
   const [stageFilter, setStageFilter] = useState<"All" | LeadStage>("All");
+  const [repFilter, setRepFilter] = useState<string>("All");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const isAdmin = currentUser?.role === "Admin";
+
   useEffect(() => {
     const savedId = window.localStorage.getItem(STORAGE_KEY);
     if (savedId) {
-      const found = SALES_REPS.find((r) => r.id === savedId) ?? null;
-      setCurrentRep(found);
+      if (savedId === ADMIN_USER.id) {
+        setCurrentUser(ADMIN_USER);
+      } else {
+        const found = SALES_REPS.find((r) => r.id === savedId) ?? null;
+        setCurrentUser(found);
+      }
     }
     setAuthReady(true);
   }, []);
@@ -70,7 +82,7 @@ export default function SalesRepCrmPage() {
   useEffect(() => {
     const syncFromHash = () => {
       const hash = window.location.hash.replace("#", "") as CrmSection;
-      if (["overview", "leads", "pipeline", "activities"].includes(hash)) {
+      if (["overview", "leads", "pipeline", "reps", "activities"].includes(hash)) {
         setActiveSection(hash);
       }
     };
@@ -79,63 +91,78 @@ export default function SalesRepCrmPage() {
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
 
-  const assignedLeads = useMemo(
-    () => (currentRep ? leads.filter((l) => l.assignedTo === currentRep.id) : []),
-    [leads, currentRep],
-  );
+  const visibleLeads = useMemo(() => {
+    if (!currentUser) return [];
+    return currentUser.role === "Admin"
+      ? leads
+      : leads.filter((l) => l.assignedTo === currentUser.id);
+  }, [leads, currentUser]);
 
-  const assignedReminders = useMemo(
-    () => (currentRep ? reminders.filter((r) => r.assignedTo === currentRep.id) : []),
-    [reminders, currentRep],
-  );
+  const visibleReminders = useMemo(() => {
+    if (!currentUser) return [];
+    return currentUser.role === "Admin"
+      ? reminders
+      : reminders.filter((r) => r.assignedTo === currentUser.id);
+  }, [reminders, currentUser]);
 
   const dueCount = useMemo(
     () =>
-      assignedReminders.filter(
+      visibleReminders.filter(
         (r) => !r.completed && (r.dueLabel === "Overdue" || r.dueLabel === "Today"),
       ).length,
-    [assignedReminders],
+    [visibleReminders],
   );
 
-  const navItems: DashboardNavItem[] = useMemo(
-    () => [
+  const navItems: DashboardNavItem[] = useMemo(() => {
+    const base: DashboardNavItem[] = [
       { key: "overview", label: "Overview", icon: RiHomeLine, href: "#overview" },
       {
         key: "leads",
-        label: "My Leads",
+        label: isAdmin ? "All Leads" : "My Leads",
         icon: RiUserSearchLine,
         href: "#leads",
-        badge: assignedLeads.length,
+        badge: visibleLeads.length,
       },
       { key: "pipeline", label: "Lead Pipeline", icon: RiKanbanView2, href: "#pipeline" },
-      {
-        key: "activities",
-        label: "Follow-ups",
-        icon: RiCalendarCheckLine,
-        href: "#activities",
-        badge: dueCount,
-      },
-    ],
-    [assignedLeads.length, dueCount],
-  );
+    ];
+    if (isAdmin) {
+      base.push({
+        key: "reps",
+        label: "Sales Reps",
+        icon: RiTeamLine,
+        href: "#reps",
+        badge: salesReps.length,
+      });
+    }
+    base.push({
+      key: "activities",
+      label: "Follow-ups",
+      icon: RiCalendarCheckLine,
+      href: "#activities",
+      badge: dueCount,
+    });
+    return base;
+  }, [isAdmin, visibleLeads.length, salesReps.length, dueCount]);
 
   const kpiStats: Stat[] = useMemo(() => {
-    const activeLeads = assignedLeads.filter((l) => l.stage !== "Not Interested");
-    const visitsScheduled = assignedLeads.filter(
+    const activeLeads = visibleLeads.filter((l) => l.stage !== "Not Interested");
+    const visitsScheduled = visibleLeads.filter(
       (l) => l.siteVisit.status === "Scheduled" || l.siteVisit.status === "Rescheduled",
     ).length;
-    const visitsDone = assignedLeads.filter((l) => l.siteVisit.status === "Completed").length;
+    const visitsDone = visibleLeads.filter((l) => l.siteVisit.status === "Completed").length;
 
     return [
       {
         icon: RiUserSearchLine,
-        label: "My Assigned Leads",
+        label: isAdmin ? "Total Pipeline Leads" : "My Assigned Leads",
         value: String(activeLeads.length),
         delta: "14%",
         deltaColor: "lime",
         tone: "blue",
-        caption: "Active in your pipeline",
-        hint: "Total active leads assigned specifically to you across Meta, Google, Housing.com, Magicbricks, and Website.",
+        caption: isAdmin ? `Across ${salesReps.length} reps` : "Active in your pipeline",
+        hint: isAdmin
+          ? "Total active leads across all sales representatives and unassigned queue."
+          : "Total active leads assigned specifically to you across Meta, Google, Housing.com, Magicbricks, and Website.",
       },
       {
         icon: RiPhoneLine,
@@ -155,7 +182,9 @@ export default function SalesRepCrmPage() {
         deltaColor: "lime",
         tone: "purple",
         caption: "This week",
-        hint: "Upcoming prospect site visits confirmed for your assigned leads.",
+        hint: isAdmin
+          ? "Upcoming prospect site visits across all reps."
+          : "Upcoming prospect site visits confirmed for your assigned leads.",
       },
       {
         icon: RiWalkLine,
@@ -165,30 +194,36 @@ export default function SalesRepCrmPage() {
         deltaColor: "lime",
         tone: "emerald",
         caption: "Completed",
-        hint: "Assigned prospects who completed a physical site visit.",
+        hint: isAdmin
+          ? "Prospects who completed a physical site visit across all projects."
+          : "Assigned prospects who completed a physical site visit.",
       },
     ];
-  }, [assignedLeads, dueCount]);
+  }, [visibleLeads, dueCount, isAdmin, salesReps.length]);
 
-  const handleSignIn = (rep: SalesRep) => {
-    setCurrentRep(rep);
+  const handleSignIn = (user: CrmUser) => {
+    setCurrentUser(user);
     setStageFilter("All");
+    setRepFilter("All");
     setActiveSection("overview");
-    window.localStorage.setItem(STORAGE_KEY, rep.id);
-    toast.success(`Welcome, ${rep.name}`, {
-      description: `Signed in as ${rep.email}. Showing your assigned leads.`,
+    window.localStorage.setItem(STORAGE_KEY, user.id);
+    toast.success(`Welcome, ${user.name}`, {
+      description:
+        user.role === "Admin"
+          ? "Signed in with full Admin access."
+          : `Signed in as ${user.email}. Showing your assigned leads.`,
     });
   };
 
   const handleSignOut = () => {
-    setCurrentRep(null);
+    setCurrentUser(null);
     setSelectedLead(null);
     setDrawerOpen(false);
     setNewLeadOpen(false);
     setMobileNavOpen(false);
     window.localStorage.removeItem(STORAGE_KEY);
     toast.success("Signed out", {
-      description: "You have been signed out of the Sales Rep CRM.",
+      description: "You have been signed out of the Aloka Developers CRM.",
     });
   };
 
@@ -198,8 +233,50 @@ export default function SalesRepCrmPage() {
   };
 
   const handleOpenLeadById = (leadId: string) => {
-    const found = assignedLeads.find((l) => l.id === leadId);
+    const found = visibleLeads.find((l) => l.id === leadId);
     if (found) handleOpenLead(found);
+  };
+
+  const handleAssignRep = (leadId: string, repId: string) => {
+    const targetRep = salesReps.find((r) => r.id === repId);
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === leadId
+          ? {
+              ...l,
+              assignedTo: repId,
+              assignedBy: currentUser?.name ?? "Admin",
+              assignedAt: "Just now",
+            }
+          : l,
+      ),
+    );
+    toast.success("Lead assignment updated", {
+      description: targetRep
+        ? `Assigned to ${targetRep.name}.`
+        : "Moved to unassigned queue.",
+    });
+  };
+
+  const handleAddRep = (newRep: SalesRep) => {
+    setSalesReps((prev) => [...prev, newRep]);
+    toast.success("Sales Rep added", {
+      description: `${newRep.name} (${newRep.email}) can now sign in and receive leads.`,
+    });
+  };
+
+  const handleRemoveRep = (repId: string) => {
+    const target = salesReps.find((r) => r.id === repId);
+    setSalesReps((prev) => prev.filter((r) => r.id !== repId));
+    setLeads((prev) =>
+      prev.map((l) => (l.assignedTo === repId ? { ...l, assignedTo: "unassigned" } : l)),
+    );
+    if (repFilter === repId) setRepFilter("All");
+    if (target) {
+      toast.success("Sales Rep removed", {
+        description: `${target.name} removed. Their leads were moved to Unassigned.`,
+      });
+    }
   };
 
   const handleSaveLead = (updated: Lead) => {
@@ -251,16 +328,26 @@ export default function SalesRepCrmPage() {
 
   const sectionTitle: Record<CrmSection, { title: string; subtitle: string }> = {
     overview: {
-      title: "Sales Rep CRM — Plot & Land Projects",
-      subtitle: "Call assigned leads, qualify plot preferences, schedule site visits, and sync updates to Admin.",
+      title: isAdmin
+        ? "Admin CRM Control Panel — Aloka Developers"
+        : "Sales Rep CRM — Plot & Land Projects",
+      subtitle: isAdmin
+        ? "Monitor sales rep progress, add or remove reps, and assign or reassign plot leads."
+        : "Call assigned leads, qualify plot preferences, schedule site visits, and sync updates to Admin.",
     },
     leads: {
-      title: "My Assigned Leads",
-      subtitle: "Leads assigned by Manager from Meta, Google, Housing.com, Magicbricks, 99acres & Website.",
+      title: isAdmin ? "All Leads & Rep Assignment" : "My Assigned Leads",
+      subtitle: isAdmin
+        ? "Filter by sales rep or stage, and assign or reassign leads across your team."
+        : "Leads assigned by Manager from Meta, Google, Housing.com, Magicbricks, 99acres & Website.",
     },
     pipeline: {
       title: "Lead & Site Visit Pipeline",
       subtitle: "Track lead counts across stages from New inquiry to Site Visit Done & Booked.",
+    },
+    reps: {
+      title: "Manage Sales Representatives",
+      subtitle: "Track individual rep conversion progress, add new reps, or remove existing reps.",
     },
     activities: {
       title: "Follow-up Reminders",
@@ -272,18 +359,18 @@ export default function SalesRepCrmPage() {
     return <div className="min-h-screen w-full bg-background-full" />;
   }
 
-  if (!currentRep) {
-    return <SalesRepSignIn onSignIn={handleSignIn} />;
+  if (!currentUser) {
+    return <SalesRepSignIn salesReps={salesReps} onSignIn={handleSignIn} />;
   }
 
   return (
     <div className="flex min-h-screen w-full gap-4 bg-background-full p-3 sm:p-4">
-      {/* Desktop floating sidebar (Sales Rep scoped) */}
+      {/* Desktop floating sidebar */}
       <div className="hidden shrink-0 lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-32px)]">
         <SalesRepSidebar
           items={navItems}
           selected={activeSection}
-          rep={currentRep}
+          rep={currentUser}
           onSignOut={handleSignOut}
         />
       </div>
@@ -303,7 +390,7 @@ export default function SalesRepCrmPage() {
               onClose={close}
               items={navItems}
               selected={activeSection}
-              rep={currentRep}
+              rep={currentUser}
               onSignOut={handleSignOut}
             />
           </div>
@@ -327,8 +414,8 @@ export default function SalesRepCrmPage() {
                 <h1 className="text-title-3-semibold text-text-primary">
                   {sectionTitle[activeSection].title}
                 </h1>
-                <Chip variant="subtle" color="blue">
-                  {currentRep.name} · {currentRep.email}
+                <Chip variant="subtle" color={isAdmin ? "purple" : "blue"}>
+                  {isAdmin ? "Admin" : "Sales Rep"}: {currentUser.name} · {currentUser.email}
                 </Chip>
               </div>
               <p className="text-caption-1-regular text-text-tertiary">
@@ -354,7 +441,7 @@ export default function SalesRepCrmPage() {
               leadingIcon={RiAddLine}
               onClick={() => setNewLeadOpen(true)}
             >
-              Log Walk-in / Referral
+              {isAdmin ? "Add & Assign Lead" : "Log Walk-in / Referral"}
             </Button>
             <Button
               variant="secondary"
@@ -367,12 +454,28 @@ export default function SalesRepCrmPage() {
           </div>
         </header>
 
-        {/* KPI Row (Counts & Site Visits only — no financial values) */}
+        {/* KPI Row */}
         <StatCards variant="footer" stats={kpiStats} />
 
         {/* Section-specific views */}
         {activeSection === "overview" && (
           <>
+            {isAdmin && (
+              <AdminRepsPanel
+                compact
+                salesReps={salesReps}
+                leads={leads}
+                reminders={reminders}
+                onAddRep={handleAddRep}
+                onRemoveRep={handleRemoveRep}
+                onViewRepLeads={(repId) => {
+                  setRepFilter(repId);
+                  setActiveSection("leads");
+                  window.location.hash = "leads";
+                }}
+              />
+            )}
+
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <RevenueChartCard
                 title="Site Visits Completed"
@@ -387,57 +490,80 @@ export default function SalesRepCrmPage() {
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <PipelineSummaryCard
-                leads={assignedLeads}
+                leads={visibleLeads}
                 onSelectStage={(stage) => {
                   setStageFilter(stage);
                 }}
               />
               <ActivityFeedCard
-                reminders={assignedReminders}
+                reminders={visibleReminders}
                 onSelectLeadId={handleOpenLeadById}
                 onToggleComplete={handleToggleReminder}
               />
             </div>
 
             <LeadsTableCard
-              leads={assignedLeads}
+              leads={visibleLeads}
               stageFilter={stageFilter}
               onStageFilterChange={setStageFilter}
               onSelectLead={handleOpenLead}
               onChangeStage={handleChangeStage}
               onLogCall={handleOpenLead}
+              salesReps={isAdmin ? salesReps : undefined}
+              repFilter={repFilter}
+              onRepFilterChange={isAdmin ? setRepFilter : undefined}
+              onAssignRep={isAdmin ? handleAssignRep : undefined}
             />
           </>
         )}
 
         {activeSection === "leads" && (
           <LeadsTableCard
-            leads={assignedLeads}
+            leads={visibleLeads}
             stageFilter={stageFilter}
             onStageFilterChange={setStageFilter}
             onSelectLead={handleOpenLead}
             onChangeStage={handleChangeStage}
             onLogCall={handleOpenLead}
+            salesReps={isAdmin ? salesReps : undefined}
+            repFilter={repFilter}
+            onRepFilterChange={isAdmin ? setRepFilter : undefined}
+            onAssignRep={isAdmin ? handleAssignRep : undefined}
           />
         )}
 
         {activeSection === "pipeline" && (
           <PipelineBoardView
-            leads={assignedLeads}
+            leads={visibleLeads}
             onSelectLead={handleOpenLead}
             onAdvanceStage={handleChangeStage}
+          />
+        )}
+
+        {activeSection === "reps" && isAdmin && (
+          <AdminRepsPanel
+            salesReps={salesReps}
+            leads={leads}
+            reminders={reminders}
+            onAddRep={handleAddRep}
+            onRemoveRep={handleRemoveRep}
+            onViewRepLeads={(repId) => {
+              setRepFilter(repId);
+              setActiveSection("leads");
+              window.location.hash = "leads";
+            }}
           />
         )}
 
         {activeSection === "activities" && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <ActivityFeedCard
-              reminders={assignedReminders}
+              reminders={visibleReminders}
               onSelectLeadId={handleOpenLeadById}
               onToggleComplete={handleToggleReminder}
             />
             <PipelineSummaryCard
-              leads={assignedLeads}
+              leads={visibleLeads}
               onSelectStage={(stage) => {
                 setStageFilter(stage);
                 setActiveSection("leads");
@@ -454,6 +580,7 @@ export default function SalesRepCrmPage() {
         isOpen={drawerOpen}
         onOpenChange={setDrawerOpen}
         onSave={handleSaveLead}
+        salesReps={isAdmin ? salesReps : undefined}
       />
 
       {/* Walk-in / Referral Lead Modal */}
@@ -461,7 +588,8 @@ export default function SalesRepCrmPage() {
         isOpen={newLeadOpen}
         onOpenChange={setNewLeadOpen}
         onCreate={handleCreateLead}
-        assignedToId={currentRep.id}
+        assignedToId={isAdmin ? salesReps[0]?.id ?? "unassigned" : currentUser.id}
+        salesReps={isAdmin ? salesReps : undefined}
       />
     </div>
   );
