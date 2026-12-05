@@ -159,6 +159,21 @@ export interface FollowUpReminder {
   completed?: boolean;
 }
 
+export function matchesLeadQuery(lead: Lead, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const qDigits = q.replace(/\D/g, "");
+  return (
+    lead.name.toLowerCase().includes(q) ||
+    lead.phone.toLowerCase().includes(q) ||
+    (qDigits.length >= 3 && lead.phone.replace(/\D/g, "").includes(qDigits)) ||
+    lead.email.toLowerCase().includes(q) ||
+    lead.project.toLowerCase().includes(q) ||
+    lead.city.toLowerCase().includes(q) ||
+    lead.id.toLowerCase().includes(q)
+  );
+}
+
 export const STAGE_CONFIG: Record<
   LeadStage,
   { label: string; chipColor: ChipColor }

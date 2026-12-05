@@ -42,6 +42,7 @@ import {
 } from "@/components/base/table/table";
 import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
 import {
+  matchesLeadQuery,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
   STAGE_CONFIG,
@@ -140,15 +141,7 @@ export function LeadsTableCard({
           return false;
         }
       }
-      if (q) {
-        const match =
-          lead.name.toLowerCase().includes(q) ||
-          lead.phone.toLowerCase().includes(q) ||
-          lead.project.toLowerCase().includes(q) ||
-          lead.city.toLowerCase().includes(q) ||
-          lead.id.toLowerCase().includes(q);
-        if (!match) return false;
-      }
+      if (q && !matchesLeadQuery(lead, q)) return false;
       return true;
     });
   }, [leads, search, stageFilter, sourceFilter, qualFilter, salesReps, repFilter]);

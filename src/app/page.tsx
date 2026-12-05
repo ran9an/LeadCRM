@@ -19,7 +19,6 @@ import type { DashboardNavItem } from "@/components/application/dashboard/dashbo
 import { OrdersChartCard } from "@/components/application/dashboard/orders-chart-card";
 import { RevenueChartCard } from "@/components/application/dashboard/revenue-chart-card";
 import { StatCards, type Stat } from "@/components/application/dashboard/stat-cards";
-import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { IconButton } from "@/components/base/buttons/icon-button";
 import { Drawer } from "@/components/base/drawer/drawer";
@@ -27,6 +26,7 @@ import { toast } from "@/components/base/toast/toast";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
 import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
+import { LeadSearchBar } from "@/components/crm/lead-search-bar";
 import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
 import { PipelineBoardView } from "@/components/crm/pipeline-board-view";
@@ -326,35 +326,6 @@ export default function SalesRepCrmPage() {
     toast.success("Reminder updated");
   };
 
-  const sectionTitle: Record<CrmSection, { title: string; subtitle: string }> = {
-    overview: {
-      title: isAdmin
-        ? "Admin CRM Control Panel — Aloka Developers"
-        : "Sales Rep CRM — Plot & Land Projects",
-      subtitle: isAdmin
-        ? "Monitor sales rep progress, add or remove reps, and assign or reassign plot leads."
-        : "Call assigned leads, qualify plot preferences, schedule site visits, and sync updates to Admin.",
-    },
-    leads: {
-      title: isAdmin ? "All Leads & Rep Assignment" : "My Assigned Leads",
-      subtitle: isAdmin
-        ? "Filter by sales rep or stage, and assign or reassign leads across your team."
-        : "Leads assigned by Manager from Meta, Google, Housing.com, Magicbricks, 99acres & Website.",
-    },
-    pipeline: {
-      title: "Lead & Site Visit Pipeline",
-      subtitle: "Track lead counts across stages from New inquiry to Site Visit Done & Booked.",
-    },
-    reps: {
-      title: "Manage Sales Representatives",
-      subtitle: "Track individual rep conversion progress, add new reps, or remove existing reps.",
-    },
-    activities: {
-      title: "Follow-up Reminders",
-      subtitle: "Overdue callbacks, today's qualification calls, and upcoming site visits.",
-    },
-  };
-
   if (!authReady) {
     return <div className="min-h-screen w-full bg-background-full" />;
   }
@@ -401,7 +372,7 @@ export default function SalesRepCrmPage() {
       <main className="flex min-w-0 flex-1 flex-col gap-5">
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-4 py-3 shadow-xs">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <IconButton
               icon={RiMenuLine}
               size="small"
@@ -409,19 +380,7 @@ export default function SalesRepCrmPage() {
               aria-label="Open navigation menu"
               onClick={() => setMobileNavOpen(true)}
             />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-title-3-semibold text-text-primary">
-                  {sectionTitle[activeSection].title}
-                </h1>
-                <Chip variant="subtle" color={isAdmin ? "purple" : "blue"}>
-                  {isAdmin ? "Admin" : "Sales Rep"}: {currentUser.name} · {currentUser.email}
-                </Chip>
-              </div>
-              <p className="text-caption-1-regular text-text-tertiary">
-                {sectionTitle[activeSection].subtitle}
-              </p>
-            </div>
+            <LeadSearchBar leads={visibleLeads} onSelectLead={handleOpenLead} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
