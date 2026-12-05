@@ -22,11 +22,78 @@ export type LeadSource =
 
 export type QualificationStatus = "Hot" | "Warm" | "Cold" | "Pending";
 
-export type PlotProject =
-  | "Greenfield Meadows"
-  | "Lakeside Enclave"
-  | "Oakridge Plots"
-  | "Sunrise Valley";
+export type PlotProject = string;
+
+export type ProjectStatus = "Active" | "Pre-Launch" | "Sold Out";
+
+export interface ProjectDetail {
+  id: string;
+  name: string;
+  location: string;
+  reraNumber: string;
+  totalPlots: number;
+  availablePlots: number;
+  pricePerSqFt: string;
+  plotSizes: string[];
+  status: ProjectStatus;
+  amenities: string[];
+  highlights: string;
+}
+
+export const INITIAL_PROJECTS: ProjectDetail[] = [
+  {
+    id: "PRJ-101",
+    name: "Greenfield Meadows",
+    location: "Sarjapur Road, Bengaluru",
+    reraNumber: "PRM/KA/RERA/1251/446/PR/210315/004112",
+    totalPlots: 180,
+    availablePlots: 34,
+    pricePerSqFt: "₹4,850 / sq.ft",
+    plotSizes: ["30×40 (1200 sq.ft)", "40×60 (2400 sq.ft)", "50×80 (4000 sq.ft)"],
+    status: "Active",
+    amenities: ["Clubhouse", "40ft & 30ft Concrete Roads", "Underground Cabling", "24/7 Security"],
+    highlights: "Ready-to-register BMRDA/RERA approved plotted layout near IT corridor. East & North corner plots available.",
+  },
+  {
+    id: "PRJ-102",
+    name: "Lakeside Enclave",
+    location: "Hinjewadi Phase 2, Pune",
+    reraNumber: "P52100048912",
+    totalPlots: 140,
+    availablePlots: 48,
+    pricePerSqFt: "₹4,200 / sq.ft",
+    plotSizes: ["30×40 (1200 sq.ft)", "40×60 (2400 sq.ft)", "Corner Plot"],
+    status: "Pre-Launch",
+    amenities: ["Lakeside Promenade", "Gated Community", "Underground Utilities", "Children's Park"],
+    highlights: "Phase 2 pre-launch offer with lake-facing corner plots and flexible milestone payment schedule.",
+  },
+  {
+    id: "PRJ-103",
+    name: "Oakridge Plots",
+    location: "OMR – Kelambakkam, Chennai",
+    reraNumber: "TN/01/Layout/0198/2025",
+    totalPlots: 120,
+    availablePlots: 21,
+    pricePerSqFt: "₹3,950 / sq.ft",
+    plotSizes: ["30×40 (1200 sq.ft)", "30×50 (1500 sq.ft)"],
+    status: "Active",
+    amenities: ["Avenue Plantation", "Landscaped Park", "Rainwater Harvesting", "Street Lighting"],
+    highlights: "CMDA & RERA approved clear-title villa plots. Park-facing Plot #42 & #44 open for immediate registration.",
+  },
+  {
+    id: "PRJ-104",
+    name: "Sunrise Valley",
+    location: "Shamshabad – ORR Exit 14, Hyderabad",
+    reraNumber: "P02400007341",
+    totalPlots: 210,
+    availablePlots: 62,
+    pricePerSqFt: "₹3,450 / sq.ft",
+    plotSizes: ["30×40 (1200 sq.ft)", "40×60 (2400 sq.ft)"],
+    status: "Active",
+    amenities: ["100ft Main Approach", "Jogging Track", "Overhead Water Tank", "Solar Street Lights"],
+    highlights: "HMDA/RERA approved highway-growth corridor plots, 12 mins from RGIA Airport with bank loan tie-ups.",
+  },
+];
 
 export type PlotSizePref =
   | "30×40 (1200 sq.ft)"

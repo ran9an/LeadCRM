@@ -26,7 +26,7 @@ import type {
   SalesRep,
 } from "@/data/crm-data";
 
-const ALL_PROJECTS: PlotProject[] = [
+const DEFAULT_PROJECTS: PlotProject[] = [
   "Greenfield Meadows",
   "Lakeside Enclave",
   "Oakridge Plots",
@@ -52,6 +52,7 @@ export function AdminRepsPanel({
   salesReps,
   leads,
   reminders,
+  projectNames = DEFAULT_PROJECTS,
   onAddRep,
   onRemoveRep,
   onViewRepLeads,
@@ -60,6 +61,7 @@ export function AdminRepsPanel({
   salesReps: SalesRep[];
   leads: Lead[];
   reminders: FollowUpReminder[];
+  projectNames?: PlotProject[];
   onAddRep: (rep: SalesRep) => void;
   onRemoveRep: (repId: string) => void;
   onViewRepLeads: (repId: string) => void;
@@ -69,7 +71,9 @@ export function AdminRepsPanel({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("aloka@2026");
-  const [projects, setProjects] = useState<PlotProject[]>(["Greenfield Meadows"]);
+  const [projects, setProjects] = useState<PlotProject[]>([
+    projectNames[0] ?? "Greenfield Meadows",
+  ]);
   const [formError, setFormError] = useState<string | null>(null);
 
   const unassignedCount = leads.filter(
@@ -308,7 +312,7 @@ export function AdminRepsPanel({
                   <span>Assigned Projects</span>
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {ALL_PROJECTS.map((proj) => {
+                  {projectNames.map((proj) => {
                     const active = projects.includes(proj);
                     return (
                       <button

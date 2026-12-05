@@ -55,7 +55,7 @@ const DISPOSITIONS: CallDisposition[] = [
   "Switched Off",
   "Not Interested",
 ];
-const PROJECTS: PlotProject[] = [
+const DEFAULT_PROJECTS: PlotProject[] = [
   "Greenfield Meadows",
   "Lakeside Enclave",
   "Oakridge Plots",
@@ -92,12 +92,14 @@ export function LeadDetailDrawer({
   onOpenChange,
   onSave,
   salesReps,
+  projectNames = DEFAULT_PROJECTS,
 }: {
   lead: Lead | null;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (updated: Lead) => void;
   salesReps?: SalesRep[];
+  projectNames?: PlotProject[];
 }) {
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
@@ -131,6 +133,9 @@ export function LeadDetailDrawer({
 
   if (!lead) return null;
 
+  const availableProjects = projectNames.includes(project)
+    ? projectNames
+    : [project, ...projectNames];
   const stageMeta = STAGE_CONFIG[stage];
   const qualMeta = QUALIFICATION_CONFIG[qualification];
 
@@ -270,7 +275,7 @@ export function LeadDetailDrawer({
                     if (key) setProject(String(key) as PlotProject);
                   }}
                 >
-                  {PROJECTS.map((p) => (
+                  {availableProjects.map((p) => (
                     <SelectItem key={p} id={p}>
                       {p}
                     </SelectItem>

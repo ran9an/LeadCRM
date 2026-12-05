@@ -29,7 +29,7 @@ const SOURCES: LeadSource[] = [
   "Magicbricks",
   "99acres",
 ];
-const PROJECTS: PlotProject[] = [
+const DEFAULT_PROJECTS: PlotProject[] = [
   "Greenfield Meadows",
   "Lakeside Enclave",
   "Oakridge Plots",
@@ -50,19 +50,23 @@ export function NewLeadModal({
   onCreate,
   assignedToId,
   salesReps,
+  projectNames = DEFAULT_PROJECTS,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: (lead: Lead) => void;
   assignedToId: string;
   salesReps?: SalesRep[];
+  projectNames?: PlotProject[];
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("Bengaluru");
   const [email, setEmail] = useState("");
   const [source, setSource] = useState<LeadSource>("Referral");
-  const [project, setProject] = useState<PlotProject>("Greenfield Meadows");
+  const [project, setProject] = useState<PlotProject>(
+    projectNames[0] ?? "Greenfield Meadows",
+  );
   const [plotSize, setPlotSize] = useState<PlotSizePref>("30×40 (1200 sq.ft)");
   const [qualification, setQualification] = useState<QualificationStatus>("Warm");
   const [selectedRepId, setSelectedRepId] = useState<string>(assignedToId);
@@ -167,7 +171,7 @@ export function NewLeadModal({
                   if (key) setProject(String(key) as PlotProject);
                 }}
               >
-                {PROJECTS.map((p) => (
+                {projectNames.map((p) => (
                   <SelectItem key={p} id={p}>
                     {p}
                   </SelectItem>

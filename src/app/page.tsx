@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   RiAddLine,
+  RiBuilding2Line,
   RiCalendarCheckLine,
   RiFilter3Line,
   RiHomeLine,
@@ -30,11 +31,13 @@ import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
 import { PipelineBoardView } from "@/components/crm/pipeline-board-view";
 import { PipelineSummaryCard } from "@/components/crm/pipeline-summary-card";
+import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
 import {
   ADMIN_USER,
   INITIAL_LEADS,
+  INITIAL_PROJECTS,
   INITIAL_REMINDERS,
   QUALIFIED_LEADS_TREND_DATA,
   SALES_REPS,
@@ -43,16 +46,19 @@ import {
   type FollowUpReminder,
   type Lead,
   type LeadStage,
+  type ProjectDetail,
   type SalesRep,
 } from "@/data/crm-data";
 
-type CrmSection = "overview" | "leads" | "pipeline" | "reps" | "activities";
+type CrmSection = "overview" | "leads" | "pipeline" | "projects" | "reps" | "activities";
 const STORAGE_KEY = "aloka-crm-user-id";
+const PROJECTS_STORAGE_KEY = "aloka-crm-projects";
 
 export default function SalesRepCrmPage() {
   const [currentUser, setCurrentUser] = useState<CrmUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [salesReps, setSalesReps] = useState<SalesRep[]>(SALES_REPS);
+  const [projects, setProjects] = useState<ProjectDetail[]>(INITIAL_PROJECTS);
   const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
   const [reminders, setReminders] = useState<FollowUpReminder[]>(INITIAL_REMINDERS);
   const [activeSection, setActiveSection] = useState<CrmSection>("overview");
@@ -75,13 +81,29 @@ export default function SalesRepCrmPage() {
         setCurrentUser(found);
       }
     }
+    const savedProjects = window.localStorage.getItem(PROJECTS_STORAGE_KEY);
+    if (savedProjects) {
+      try {
+        const parsed = JSON.parse(savedProjects) as ProjectDetail[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setProjects(parsed);
+        }
+      } catch {
+        // Ignore malformed saved projects and keep defaults
+      }
+    }
     setAuthReady(true);
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+  }, [projects, authReady]);
+
+  useEffect(() => {
     const syncFromHash = () => {
       const hash = window.location.hash.replace("#", "") as CrmSection;
-      if (["overview", "leads", "pipeline", "reps", "activities"].includes(hash)) {
+      if (["overview", "leads", "pipeline", "projects", "reps", "activities"].includes(hash)) {
         setActiveSection(hash);
       }
     };
@@ -123,6 +145,13 @@ export default function SalesRepCrmPage() {
         badge: visibleLeads.length,
       },
       { key: "pipeline", label: "Lead Pipeline", icon: RiKanbanView2, href: "#pipeline" },
+      {
+        key: "projects",
+        label: "Projects",
+        icon: RiBuilding2Line,
+        href: "#projects",
+        badge: projects.length,
+      },
     ];
     if (isAdmin) {
       base.push({
@@ -141,7 +170,7 @@ export default function SalesRepCrmPage() {
       badge: dueCount,
     });
     return base;
-  }, [isAdmin, visibleLeads.length, salesReps.length, dueCount]);
+  }, [isAdmin, visibleLeads.length, projects.length, salesReps.length, dueCount]);
 
   const kpiStats: Stat[] = useMemo(() => {
     const activeLeads = visibleLeads.filter((l) => l.stage !== "Not Interested");
@@ -277,6 +306,32 @@ export default function SalesRepCrmPage() {
       });
     }
   };
+
+  const handleAddProject = (project: ProjectDetail) => {
+    setProjects((prev) => [project, ...prev]);
+    toast.success("Project published", {
+      description: `${project.name} (${project.location}) is now visible to all sales reps.`,
+    });
+  };
+
+  const handleUpdateProject = (updated: ProjectDetail) => {
+    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    toast.success("Project updated", {
+      description: `${updated.name} details synced for all sales reps.`,
+    });
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    const target = projects.find((p) => p.id === projectId);
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    if (target) {
+      toast.success("Project removed", {
+        description: `${target.name} was removed from the directory.`,
+      });
+    }
+  };
+
+  const projectNames = useMemo(() => projects.map((p) => p.name), [projects]);
 
   const handleSaveLead = (updated: Lead) => {
     setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
@@ -416,6 +471,7 @@ export default function SalesRepCrmPage() {
                 salesReps={salesReps}
                 leads={leads}
                 reminders={reminders}
+                projectNames={projectNames}
                 onAddRep={handleAddRep}
                 onRemoveRep={handleRemoveRep}
                 onViewRepLeads={(repId) => {
@@ -490,11 +546,23 @@ export default function SalesRepCrmPage() {
           />
         )}
 
+        {activeSection === "projects" && (
+          <ProjectsPanel
+            projects={projects}
+            leads={visibleLeads}
+            isAdmin={isAdmin}
+            onAddProject={handleAddProject}
+            onUpdateProject={handleUpdateProject}
+            onDeleteProject={handleDeleteProject}
+          />
+        )}
+
         {activeSection === "reps" && isAdmin && (
           <AdminRepsPanel
             salesReps={salesReps}
             leads={leads}
             reminders={reminders}
+            projectNames={projectNames}
             onAddRep={handleAddRep}
             onRemoveRep={handleRemoveRep}
             onViewRepLeads={(repId) => {
@@ -531,6 +599,7 @@ export default function SalesRepCrmPage() {
         onOpenChange={setDrawerOpen}
         onSave={handleSaveLead}
         salesReps={isAdmin ? salesReps : undefined}
+        projectNames={projectNames}
       />
 
       {/* Walk-in / Referral Lead Modal */}
@@ -540,6 +609,7 @@ export default function SalesRepCrmPage() {
         onCreate={handleCreateLead}
         assignedToId={isAdmin ? salesReps[0]?.id ?? "unassigned" : currentUser.id}
         salesReps={isAdmin ? salesReps : undefined}
+        projectNames={projectNames}
       />
     </div>
   );
