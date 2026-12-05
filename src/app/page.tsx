@@ -7,7 +7,6 @@ import {
   RiFilter3Line,
   RiHomeLine,
   RiKanbanView2,
-  RiLogoutBoxRLine,
   RiMapPinLine,
   RiMenuLine,
   RiPhoneLine,
@@ -401,14 +400,6 @@ export default function SalesRepCrmPage() {
               onClick={() => setNewLeadOpen(true)}
             >
               {isAdmin ? "Add & Assign Lead" : "Log Walk-in / Referral"}
-            </Button>
-            <Button
-              variant="secondary"
-              size="small"
-              leadingIcon={RiLogoutBoxRLine}
-              onClick={handleSignOut}
-            >
-              Sign Out
             </Button>
           </div>
         </header>
