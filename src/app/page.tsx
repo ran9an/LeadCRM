@@ -222,7 +222,7 @@ export default function SalesRepCrmPage() {
     setMobileNavOpen(false);
     window.localStorage.removeItem(STORAGE_KEY);
     toast.success("Signed out", {
-      description: "You have been signed out of the Aloka Developers CRM.",
+      description: "You have been signed out of Aloka CRM.",
     });
   };
 

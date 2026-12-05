@@ -188,6 +188,7 @@
 
   /* Background */
   --color-background-full:              var(--color-white);
+  --color-brand-logo-surface:           var(--color-white);
   /* Ticket detail, Figma 4509:12272. The raw #fafafa surface matches neutral/50. */
   --color-ticket-detail-surface: var(--color-white);
   --color-ticket-detail-low-background: var(--color-indigo-200);
@@ -673,6 +674,7 @@
   --color-text-white:           var(--color-text-white);
 
   --color-background-full:              var(--color-background-full);
+  --color-brand-logo-surface:           var(--color-brand-logo-surface);
   --color-ticket-detail-surface: var(--color-ticket-detail-surface);
   --color-ticket-detail-low-background: var(--color-ticket-detail-low-background);
   --color-ticket-detail-low-hover: var(--color-ticket-detail-low-hover);

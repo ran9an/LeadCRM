@@ -2,7 +2,6 @@
 
 import { useState, type ComponentType } from "react";
 import {
-  RiBuilding4Line,
   RiCloseLine,
   RiLogoutBoxRLine,
   RiSideBarFill,
@@ -13,6 +12,7 @@ import { Avatar } from "@/components/base/avatar/avatar";
 import { Counter } from "@/components/base/badges/counter";
 import { Button } from "@/components/base/buttons/button";
 import { IconButton } from "@/components/base/buttons/icon-button";
+import { AlokaBrandLogo } from "@/components/crm/aloka-brand-logo";
 import type { CrmUser } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
 
@@ -115,19 +115,16 @@ export function SalesRepSidebar({
             collapsed ? "flex-col gap-2" : "justify-between gap-2",
           )}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-50 text-accent-600">
-              <RiBuilding4Line className="size-4" aria-hidden />
-            </div>
-            {!collapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-body-medium text-text-primary">
-                  {rep.company}
+          <div className="flex min-w-0 flex-col gap-1">
+            {collapsed && !mobile ? (
+              <AlokaBrandLogo variant="mark" />
+            ) : (
+              <>
+                <AlokaBrandLogo variant="full" className="w-fit max-w-full" />
+                <p className="truncate ps-1 text-caption-1-regular text-text-tertiary">
+                  Aloka CRM · {isAdmin ? "Admin Control Panel" : "Sales Rep Workspace"}
                 </p>
-                <p className="truncate text-caption-1-regular text-text-tertiary">
-                  {isAdmin ? "Admin Control Panel" : "Sales Rep Workspace"}
-                </p>
-              </div>
+              </>
             )}
           </div>
 

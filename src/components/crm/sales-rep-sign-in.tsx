@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import {
   RiAdminLine,
-  RiBuilding4Line,
   RiLockPasswordLine,
   RiLoginBoxLine,
   RiMailLine,
@@ -19,6 +18,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/components/base/segmented-control/segmented-control";
+import { AlokaBrandLogo } from "@/components/crm/aloka-brand-logo";
 import { ADMIN_USER, type CrmUser, type SalesRep } from "@/data/crm-data";
 
 type PortalRole = "rep" | "admin";
@@ -72,7 +72,7 @@ export function SalesRepSignIn({
 
     if (!matchedRep) {
       setError(
-        "Invalid email or password. Please check your Aloka Developers CRM credentials.",
+        "Invalid email or password. Please check your Aloka CRM credentials.",
       );
       return;
     }
@@ -96,22 +96,15 @@ export function SalesRepSignIn({
       <div className="w-full max-w-md rounded-3xl border border-border-button-default bg-background-secondary-default p-6 shadow-sm sm:p-8">
         <div className="mb-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-accent-50 text-accent-600">
-                <RiBuilding4Line className="size-5" aria-hidden />
-              </div>
-              <div>
-                <p className="text-caption-1-semibold text-text-secondary">
-                  Aloka Developers
-                </p>
-                <h1 className="text-title-3-semibold text-text-primary">
-                  {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep CRM Sign In"}
-                </h1>
-              </div>
-            </div>
+            <AlokaBrandLogo variant="full" />
             <Chip variant="subtle" color={portalRole === "admin" ? "purple" : "blue"}>
               {portalRole === "admin" ? "Admin" : "Rep Portal"}
             </Chip>
+          </div>
+          <div>
+            <h1 className="text-title-3-semibold text-text-primary">
+              Aloka CRM — {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep Sign In"}
+            </h1>
           </div>
 
           <SegmentedControl

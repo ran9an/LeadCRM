@@ -10,8 +10,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "PulseCRM — Lead Management Dashboard",
-  description: "Lead management CRM dashboard built with BoardUI",
+  title: "Aloka CRM — Lead Management Dashboard",
+  description: "Aloka CRM — Plotted development lead management & sales operations",
+  icons: {
+    icon: "/brand/aloka-logo.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
