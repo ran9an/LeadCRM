@@ -242,6 +242,12 @@ export default function SalesRepCrmPage() {
         hint: isAdmin
           ? "Total active leads across all sales representatives and unassigned queue."
           : "Total active leads assigned specifically to you.",
+        onClick: () => {
+          setStageFilter("All");
+          setRepFilter("All");
+          setActiveSection("leads");
+          window.location.hash = "leads";
+        },
       },
       {
         icon: RiPhoneLine,
@@ -252,6 +258,10 @@ export default function SalesRepCrmPage() {
         tone: "orange",
         caption: "Today & overdue",
         hint: "Calls, callbacks, and WhatsApp follow-ups due today or overdue.",
+        onClick: () => {
+          setActiveSection("activities");
+          window.location.hash = "activities";
+        },
       },
       {
         icon: RiMapPinLine,
@@ -264,6 +274,12 @@ export default function SalesRepCrmPage() {
         hint: isAdmin
           ? "Upcoming prospect site visits across all reps."
           : "Upcoming prospect site visits confirmed for your assigned leads.",
+        onClick: () => {
+          setStageFilter("Visit Scheduled");
+          setRepFilter("All");
+          setActiveSection("leads");
+          window.location.hash = "leads";
+        },
       },
       {
         icon: RiWalkLine,
@@ -276,6 +292,12 @@ export default function SalesRepCrmPage() {
         hint: isAdmin
           ? "Prospects who completed a physical site visit across all projects."
           : "Assigned prospects who completed a physical site visit.",
+        onClick: () => {
+          setStageFilter("Visit Done");
+          setRepFilter("All");
+          setActiveSection("leads");
+          window.location.hash = "leads";
+        },
       },
     ];
   }, [visibleLeads, dueCount, isAdmin, activeSalesReps.length]);
@@ -425,8 +447,12 @@ export default function SalesRepCrmPage() {
           </div>
         </header>
 
-        {/* KPI Row */}
-        <StatCards variant="footer" stats={kpiStats} />
+        {/* KPI Row — shown only where leads are in focus */}
+        {(activeSection === "overview" ||
+          activeSection === "leads" ||
+          activeSection === "pipeline") && (
+          <StatCards variant="footer" stats={kpiStats} />
+        )}
 
         {/* Section-specific views */}
         {activeSection === "overview" && (

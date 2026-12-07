@@ -57,6 +57,8 @@ export type Stat = {
   caption?: string;
   /** Footer variant: shows an info glyph with this text on hover. */
   hint?: string;
+  /** Optional click handler to drill into the underlying records. */
+  onClick?: () => void;
 };
 
 const DEFAULT_STATS: Stat[] = [
@@ -168,7 +170,10 @@ function StatHint({ label, hint }: { label: string; hint: string }) {
         <button
           type="button"
           aria-label={`About ${label}`}
-          onClick={() => setOpen((isOpen) => !isOpen)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((isOpen) => !isOpen);
+          }}
           className="flex shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground-icon-secondary outline-none transition-colors duration-150 ease hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >
           <RiInformationFill className="size-5" aria-hidden />
@@ -181,8 +186,28 @@ function StatHint({ label, hint }: { label: string; hint: string }) {
 
 function PlainStatCard({ stat }: { stat: Stat }) {
   const localize = useTemplateCopy();
+  const interactive = Boolean(stat.onClick);
   return localize((
-    <section className="flex h-[132px] min-w-0 flex-col items-start justify-between rounded-2xl bg-background-secondary-default p-4">
+    <section
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onClick={stat.onClick}
+      onKeyDown={
+        interactive
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                stat.onClick?.();
+              }
+            }
+          : undefined
+      }
+      className={cx(
+        "flex h-[132px] min-w-0 flex-col items-start justify-between rounded-2xl bg-background-secondary-default p-4",
+        interactive &&
+          "cursor-pointer border border-transparent transition-[border-color,background-color] hover:border-border-button-hover hover:bg-background-secondary-hover outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+      )}
+    >
       <span className="flex items-center rounded-md bg-stat-card-icon-background p-1.5">
         <stat.icon className="size-5 shrink-0 text-foreground-icon-primary" aria-hidden />
       </span>
@@ -201,8 +226,28 @@ function PlainStatCard({ stat }: { stat: Stat }) {
 
 function FooterStatCard({ stat }: { stat: Stat }) {
   const localize = useTemplateCopy();
+  const interactive = Boolean(stat.onClick);
   return localize((
-    <section className="flex min-w-0 flex-col rounded-2xl bg-background-secondary-default p-2">
+    <section
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onClick={stat.onClick}
+      onKeyDown={
+        interactive
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                stat.onClick?.();
+              }
+            }
+          : undefined
+      }
+      className={cx(
+        "flex min-w-0 flex-col rounded-2xl bg-background-secondary-default p-2",
+        interactive &&
+          "cursor-pointer border border-transparent transition-[border-color,background-color] hover:border-border-button-hover hover:bg-background-secondary-hover outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+      )}
+    >
       {/* Icon tile + optional info glyph, both hanging from the same top inset */}
       <div className="flex w-full items-start justify-between gap-2.5 p-2">
         <span
