@@ -358,7 +358,7 @@ export function ProjectsPanel({
       });
     } catch {
       toast.info(project.name, {
-        description: `${project.location} · ${project.pricePerSqFt} · ${project.availablePlots} plots available.`,
+        description: `${project.location} (${project.pricePerSqFt}, ${project.availablePlots} plots available).`,
       });
     }
   };
@@ -528,12 +528,12 @@ export function ProjectsPanel({
                               url: src,
                             })
                           }
-                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default"
+                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                         >
                           <img
                             src={src}
                             alt={`${project.name} photo ${idx + 1}`}
-                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            className="h-full w-full object-cover"
                           />
                         </button>
                       ))}

@@ -74,7 +74,7 @@ export function SalesRepSignIn({
           </div>
           <div>
             <h1 className="text-title-3-semibold text-text-primary">
-              Aloka CRM — {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep Sign In"}
+              Aloka CRM: {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep Sign In"}
             </h1>
           </div>
 

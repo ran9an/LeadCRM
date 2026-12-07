@@ -71,7 +71,18 @@ export function ActivityFeedCard({
       </div>
 
       <div className="flex flex-col gap-2">
-        {reminders.map((reminder) => {
+        {reminders.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-separator-border bg-background-primary-default px-4 py-8 text-center">
+            <span className="flex size-10 items-center justify-center rounded-full bg-status-lime-background text-status-lime-text">
+              <RiCheckLine className="size-5" aria-hidden />
+            </span>
+            <p className="text-body-medium text-text-primary">All caught up</p>
+            <p className="max-w-sm text-caption-1-regular text-text-tertiary">
+              No pending callbacks or follow-ups right now. Open any lead to schedule the next call or site visit.
+            </p>
+          </div>
+        ) : (
+          reminders.map((reminder) => {
           const meta = REMINDER_META[reminder.type];
           const Icon = meta.icon;
 
@@ -86,7 +97,7 @@ export function ActivityFeedCard({
               <button
                 type="button"
                 onClick={() => onSelectLeadId?.(reminder.leadId)}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-start"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
               >
                 <span
                   className={cx(
@@ -101,7 +112,7 @@ export function ActivityFeedCard({
                     {reminder.title}
                   </p>
                   <p className="truncate text-caption-1-regular text-text-tertiary">
-                    {reminder.leadName} · {reminder.project} ({reminder.source})
+                    {reminder.leadName} ({reminder.project}, {reminder.source})
                   </p>
                 </div>
               </button>
@@ -138,7 +149,8 @@ export function ActivityFeedCard({
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </section>
   );

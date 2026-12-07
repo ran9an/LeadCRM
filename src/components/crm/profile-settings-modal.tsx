@@ -231,8 +231,8 @@ export function ProfileSettingsModal({
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <RiUserSettingsLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                <span className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
-                  Profile Details
+                <span className="text-caption-1-semibold text-text-secondary">
+                  Profile details
                 </span>
               </div>
               <Input
@@ -267,8 +267,8 @@ export function ProfileSettingsModal({
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <RiLockPasswordLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                <span className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
-                  Change Password
+                <span className="text-caption-1-semibold text-text-secondary">
+                  Change password
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

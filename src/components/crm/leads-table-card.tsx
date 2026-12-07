@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 import {
   RiCalendarCheckLine,
+  RiFileCopyLine,
   RiMapPinLine,
   RiMore2Fill,
   RiPhoneLine,
+  RiWhatsappLine,
 } from "@remixicon/react";
 import {
   flexRender,
@@ -40,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/base/table/table";
+import { toast } from "@/components/base/toast/toast";
 import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
 import {
   matchesLeadQuery,
@@ -160,7 +163,7 @@ export function LeadsTableCard({
             <button
               type="button"
               onClick={() => onSelectLead(lead)}
-              className="flex cursor-pointer items-center gap-2.5 text-start"
+              className="flex cursor-pointer items-center gap-2.5 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <Avatar
                 size="sm"
@@ -172,7 +175,7 @@ export function LeadsTableCard({
                   {lead.name}
                 </p>
                 <p className="truncate text-caption-1-regular text-text-tertiary">
-                  {lead.phone} · {lead.city}
+                  <span dir="ltr">{lead.phone}</span> ({lead.city})
                 </p>
               </div>
             </button>
@@ -322,7 +325,7 @@ export function LeadsTableCard({
               <Dropdown>
                 <DropdownTrigger
                   aria-label={`Actions for ${lead.name}`}
-                  className="inline-flex size-8 items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-primary-hover hover:text-text-primary"
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-primary-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                 >
                   <RiMore2Fill className="size-4" aria-hidden />
                 </DropdownTrigger>
@@ -331,6 +334,26 @@ export function LeadsTableCard({
                     <DropdownItem onSelect={() => onSelectLead(lead)}>
                       <RiCalendarCheckLine className="size-4 text-foreground-icon-secondary" aria-hidden />
                       <span>Update call &amp; site visit</span>
+                    </DropdownItem>
+                    <DropdownItem
+                      onSelect={() => {
+                        navigator.clipboard
+                          .writeText(lead.phone)
+                          .then(() => toast.success("Phone copied", { description: lead.phone }))
+                          .catch(() => toast.info("Phone number", { description: lead.phone }));
+                      }}
+                    >
+                      <RiFileCopyLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                      <span>Copy phone number</span>
+                    </DropdownItem>
+                    <DropdownItem
+                      onSelect={() => {
+                        const digits = lead.phone.replace(/\D/g, "");
+                        window.open(`https://wa.me/${digits}`, "_blank", "noopener,noreferrer");
+                      }}
+                    >
+                      <RiWhatsappLine className="size-4 text-status-lime-text" aria-hidden />
+                      <span>Open WhatsApp chat</span>
                     </DropdownItem>
                     {lead.stage !== "Qualified" && (
                       <DropdownItem onSelect={() => onChangeStage(lead.id, "Qualified")}>
@@ -377,6 +400,19 @@ export function LeadsTableCard({
 
   const pageCount = Math.max(1, table.getPageCount());
 
+  const activeRepName =
+    repFilter && repFilter !== "All" && repFilter !== "unassigned"
+      ? salesReps?.find((r) => r.id === repFilter)?.name
+      : null;
+
+  const headingTitle = salesReps
+    ? repFilter === "unassigned"
+      ? "Unassigned Leads Queue"
+      : activeRepName
+        ? `${activeRepName} Leads`
+        : "All CRM Leads"
+    : "My Assigned Leads";
+
   return (
     <section
       className={cx(
@@ -386,9 +422,9 @@ export function LeadsTableCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-headline-medium text-text-primary">My Assigned Leads</h2>
+          <h2 className="text-headline-medium text-text-primary">{headingTitle}</h2>
           <p className="text-caption-1-regular text-text-tertiary">
-            {filteredLeads.length} {filteredLeads.length === 1 ? "lead" : "leads"} assigned · Click any lead to log call, qualify, or schedule a site visit
+            {filteredLeads.length} {filteredLeads.length === 1 ? "lead" : "leads"} matching current view; click any row to log calls or schedule visits
           </p>
         </div>
 
@@ -501,12 +537,12 @@ export function LeadsTableCard({
                     <button
                       type="button"
                       onClick={header.column.getToggleSortingHandler()}
-                      className="inline-flex cursor-pointer items-center gap-1 text-text-secondary hover:text-text-primary"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
                       <ChevronSortDown
                         className={cx(
-                          "size-3 transition-transform",
+                          "size-3 transition-transform motion-reduce:transition-none",
                           sorted === "asc" && "rotate-180 text-text-primary",
                           sorted === "desc" && "text-text-primary",
                           !sorted && "opacity-40",
