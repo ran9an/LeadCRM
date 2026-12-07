@@ -86,6 +86,7 @@
 /* Reset + base */
 html,
 body {
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-variant-ligatures: contextual;

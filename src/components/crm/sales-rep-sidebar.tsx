@@ -47,7 +47,7 @@ function SalesNavRow({
       aria-label={label}
       title={collapsed ? label : undefined}
       className={cx(
-        "flex items-center justify-between overflow-hidden rounded-2lg p-2 transition-[width,background-color] duration-300 ease-in-out",
+        "flex items-center justify-between overflow-hidden rounded-2lg p-2 transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
         collapsed ? "w-9" : "w-full",
         isSelected
           ? "bg-linear-to-b from-accent-500 to-accent-600 shadow-nav-selected"
@@ -106,7 +106,7 @@ export function SalesRepSidebar({
     <aside
       aria-label="Sales Representative navigation"
       className={cx(
-        "flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default p-3 shadow-xs transition-[width] duration-300 ease-in-out",
+        "flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default p-3 shadow-xs",
         mobile ? "w-full" : collapsed ? "w-[62px]" : "w-[260px]",
       )}
     >
@@ -125,7 +125,7 @@ export function SalesRepSidebar({
               <>
                 <AlokaBrandLogo variant="full" className="w-fit max-w-full" />
                 <p className="truncate ps-1 text-caption-1-regular text-text-tertiary">
-                  Aloka CRM · {isAdmin ? "Admin Control Panel" : "Sales Rep Workspace"}
+                  {isAdmin ? "Aloka CRM Admin Panel" : "Aloka CRM Sales Workspace"}
                 </p>
               </>
             )}
@@ -198,7 +198,7 @@ export function SalesRepSidebar({
               }}
               aria-label="Edit my profile and password"
               title="Edit profile & password"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl text-start transition-colors hover:bg-background-primary-hover"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl text-start transition-colors hover:bg-background-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <Avatar
                 size="sm"

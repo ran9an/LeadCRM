@@ -25,6 +25,7 @@ import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { IconButton } from "@/components/base/buttons/icon-button";
 import { Drawer } from "@/components/base/drawer/drawer";
+import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
 import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
@@ -58,6 +59,7 @@ type CrmSection =
 export default function SalesRepCrmPage() {
   const {
     authReady,
+    loadingData,
     liveStatus,
     currentUser,
     salesReps,
@@ -101,6 +103,7 @@ export default function SalesRepCrmPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [urlHydrated, setUrlHydrated] = useState(false);
   const [currentYear, setCurrentYear] = useState(2026);
 
   const isAdmin = currentUser?.role === "Admin";
@@ -110,6 +113,28 @@ export default function SalesRepCrmPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlStage = params.get("stage");
+    const urlRep = params.get("rep");
+    if (
+      urlStage &&
+      [
+        "New",
+        "Contacted",
+        "Qualified",
+        "Visit Scheduled",
+        "Visit Done",
+        "Booked",
+        "Not Interested",
+      ].includes(urlStage)
+    ) {
+      setStageFilter(urlStage as LeadStage);
+    }
+    if (urlRep) {
+      setRepFilter(urlRep);
+    }
+    setUrlHydrated(true);
+
     const syncFromHash = () => {
       const hash = window.location.hash.replace("#", "") as CrmSection;
       if (
@@ -130,6 +155,23 @@ export default function SalesRepCrmPage() {
     window.addEventListener("hashchange", syncFromHash);
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
+
+  useEffect(() => {
+    if (!urlHydrated) return;
+    const url = new URL(window.location.href);
+    if (stageFilter === "All") {
+      url.searchParams.delete("stage");
+    } else {
+      url.searchParams.set("stage", stageFilter);
+    }
+    if (repFilter === "All") {
+      url.searchParams.delete("rep");
+    } else {
+      url.searchParams.set("rep", repFilter);
+    }
+    url.hash = activeSection;
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [activeSection, repFilter, stageFilter, urlHydrated]);
 
   const activeSalesReps = useMemo(
     () => salesReps.filter((r) => r.isActive),
@@ -329,7 +371,34 @@ export default function SalesRepCrmPage() {
   const projectNames = useMemo(() => projects.map((p) => p.name), [projects]);
 
   if (!authReady) {
-    return <div className="min-h-screen w-full bg-background-full" />;
+    return (
+      <div
+        aria-busy="true"
+        aria-label="Loading workspace"
+        className="flex min-h-screen w-full gap-4 bg-background-full p-3 sm:p-4"
+      >
+        <div className="hidden w-64 shrink-0 rounded-3xl border border-separator-border bg-background-secondary-default p-4 lg:flex lg:flex-col lg:gap-4">
+          <Skeleton className="h-10 w-full" />
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <Skeleton className="mt-auto h-16 w-full" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <Skeleton className="h-14 w-full rounded-2xl" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Skeleton className="h-28 w-full rounded-2xl" />
+            <Skeleton className="h-28 w-full rounded-2xl" />
+            <Skeleton className="h-28 w-full rounded-2xl" />
+            <Skeleton className="h-28 w-full rounded-2xl" />
+          </div>
+          <Skeleton className="h-80 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
   }
 
   if (!currentUser) {
@@ -411,9 +480,9 @@ export default function SalesRepCrmPage() {
               }
             >
               {liveStatus === "live"
-                ? "● Live"
+                ? "Live"
                 : liveStatus === "connecting"
-                  ? "Syncing…"
+                  ? "Syncing..."
                   : "Offline"}
             </Chip>
             {stageFilter !== "All" && (
@@ -423,7 +492,7 @@ export default function SalesRepCrmPage() {
                 leadingIcon={RiFilter3Line}
                 onClick={() => setStageFilter("All")}
               >
-                Stage: {stageFilter} ×
+                Clear stage: {stageFilter}
               </Button>
             )}
             {isAdmin && (
@@ -447,76 +516,100 @@ export default function SalesRepCrmPage() {
           </div>
         </header>
 
-        {/* KPI Row — shown only where leads are in focus */}
-        {(activeSection === "overview" ||
-          activeSection === "leads" ||
-          activeSection === "pipeline") && (
-          <StatCards variant="footer" stats={kpiStats} />
-        )}
-
-        {/* Section-specific views */}
-        {activeSection === "overview" && (
+        {/* Initial Workspace Data Skeleton */}
+        {loadingData && visibleLeads.length === 0 ? (
+          <div aria-busy="true" aria-label="Loading CRM data" className="flex flex-col gap-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+            </div>
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <Skeleton className="h-64 w-full rounded-2xl" />
+              <Skeleton className="h-64 w-full rounded-2xl" />
+            </div>
+            <Skeleton className="h-96 w-full rounded-2xl" />
+          </div>
+        ) : (
           <>
-            {isAdmin && (
-              <AdminRepsPanel
-                compact
-                salesReps={salesReps}
-                leads={leads}
-                reminders={reminders}
-                projectNames={projectNames}
-                onAddRep={addSalesRep}
-                onUpdateRep={updateSalesRep}
-                onToggleRepActive={toggleSalesRepActive}
-                onResetRepPassword={resetSalesRepPassword}
-                onRemoveRep={handleRemoveRep}
-                onViewRepLeads={(repId) => {
-                  setRepFilter(repId);
-                  setActiveSection("leads");
-                  window.location.hash = "leads";
-                }}
-              />
+            {/* KPI Row — shown only where leads are in focus */}
+            {(activeSection === "overview" ||
+              activeSection === "leads" ||
+              activeSection === "pipeline") && (
+              <StatCards variant="footer" stats={kpiStats} />
             )}
 
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <RevenueChartCard
-                title="Site Visits Completed"
-                prefix=""
-                data={siteVisitsTrend}
-              />
-              <OrdersChartCard
-                title="Qualified Leads"
-                data={qualifiedLeadsTrend}
-              />
-            </div>
+            {/* Section-specific views */}
+            {activeSection === "overview" && (
+              <>
+                {isAdmin && (
+                  <AdminRepsPanel
+                    compact
+                    salesReps={salesReps}
+                    leads={leads}
+                    reminders={reminders}
+                    projectNames={projectNames}
+                    onAddRep={addSalesRep}
+                    onUpdateRep={updateSalesRep}
+                    onToggleRepActive={toggleSalesRepActive}
+                    onResetRepPassword={resetSalesRepPassword}
+                    onRemoveRep={handleRemoveRep}
+                    onViewRepLeads={(repId) => {
+                      setRepFilter(repId);
+                      setActiveSection("leads");
+                      window.location.hash = "leads";
+                    }}
+                  />
+                )}
 
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <PipelineSummaryCard
-                leads={visibleLeads}
-                onSelectStage={(stage) => {
-                  setStageFilter(stage);
-                }}
-              />
-              <ActivityFeedCard
-                reminders={visibleReminders}
-                onSelectLeadId={handleOpenLeadById}
-                onToggleComplete={toggleReminder}
-              />
-            </div>
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  <RevenueChartCard
+                    title="Site Visits Completed"
+                    prefix=""
+                    data={siteVisitsTrend}
+                  />
+                  <OrdersChartCard
+                    title="Qualified Leads"
+                    data={qualifiedLeadsTrend}
+                  />
+                </div>
 
-            <LeadsTableCard
-              leads={visibleLeads}
-              stageFilter={stageFilter}
-              onStageFilterChange={setStageFilter}
-              onSelectLead={handleOpenLead}
-              onChangeStage={changeStage}
-              onLogCall={handleOpenLead}
-              salesReps={isAdmin ? salesReps : undefined}
-              repFilter={repFilter}
-              onRepFilterChange={isAdmin ? setRepFilter : undefined}
-              onAssignRep={isAdmin ? assignRep : undefined}
-            />
-          </>
-        )}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  <PipelineSummaryCard
+                    leads={visibleLeads}
+                    onSelectStage={(stage) => {
+                      setStageFilter(stage);
+                      requestAnimationFrame(() => {
+                        document
+                          .getElementById("overview-leads-table")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      });
+                    }}
+                  />
+                  <ActivityFeedCard
+                    reminders={visibleReminders}
+                    onSelectLeadId={handleOpenLeadById}
+                    onToggleComplete={toggleReminder}
+                  />
+                </div>
+
+                <div id="overview-leads-table">
+                  <LeadsTableCard
+                    leads={visibleLeads}
+                    stageFilter={stageFilter}
+                    onStageFilterChange={setStageFilter}
+                    onSelectLead={handleOpenLead}
+                    onChangeStage={changeStage}
+                    onLogCall={handleOpenLead}
+                    salesReps={isAdmin ? salesReps : undefined}
+                    repFilter={repFilter}
+                    onRepFilterChange={isAdmin ? setRepFilter : undefined}
+                    onAssignRep={isAdmin ? assignRep : undefined}
+                  />
+                </div>
+              </>
+            )}
 
         {activeSection === "leads" && (
           <LeadsTableCard
@@ -595,6 +688,8 @@ export default function SalesRepCrmPage() {
               }}
             />
           </div>
+        )}
+          </>
         )}
       </main>
 

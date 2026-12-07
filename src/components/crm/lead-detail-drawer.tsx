@@ -165,11 +165,11 @@ export function LeadDetailDrawer({
         <>
           <DrawerHeader
             title={lead.name}
-            description={`${lead.id} · ${lead.city} · Assigned by ${lead.assignedBy}`}
+            description={`${lead.id} (${lead.city}) — Assigned by ${lead.assignedBy}`}
           />
           <DrawerBody className="flex flex-col gap-4">
-            {/* Lead summary banner */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-separator-border bg-background-primary-default p-3">
+            {/* Lead summary + Contact Details */}
+            <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
               <div className="flex items-center gap-3">
                 <Avatar
                   size="lg"
@@ -193,41 +193,42 @@ export function LeadDetailDrawer({
                   </p>
                 </div>
               </div>
-            </div>
 
-            {/* Contact Details */}
-            <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-primary-default p-3 text-body-regular text-text-secondary">
-              <div className="flex items-center justify-between gap-2">
+              <Divider />
+
+              <div className="flex flex-col gap-2 text-body-regular text-text-secondary">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                    <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={`tel:${lead.phone.replace(/\s+/g, "")}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                    >
+                      <RiPhoneLine className="size-3.5" aria-hidden />
+                      <span>Call</span>
+                    </a>
+                    <a
+                      href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                    >
+                      <RiWhatsappLine className="size-3.5 text-status-lime-text" aria-hidden />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                </div>
                 <div className="flex items-center gap-2.5">
-                  <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                  <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+                  <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                  <span dir="ltr">{lead.email}</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <a
-                    href={`tel:${lead.phone.replace(/\s+/g, "")}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover"
-                  >
-                    <RiPhoneLine className="size-3.5" aria-hidden />
-                    <span>Call</span>
-                  </a>
-                  <a
-                    href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover"
-                  >
-                    <RiWhatsappLine className="size-3.5 text-status-lime-text" aria-hidden />
-                    <span>WhatsApp</span>
-                  </a>
+                <div className="flex items-center gap-2.5">
+                  <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                  <span>Last contact: {lead.lastContact}</span>
                 </div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                <span dir="ltr">{lead.email}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                <span>Last contact: {lead.lastContact}</span>
               </div>
             </div>
 
@@ -235,7 +236,7 @@ export function LeadDetailDrawer({
 
             {/* Call & Qualification */}
             <div className="flex flex-col gap-3">
-              <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+              <h3 className="text-caption-1-semibold text-text-secondary">
                 Call &amp; Lead Qualification
               </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -338,7 +339,7 @@ export function LeadDetailDrawer({
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <RiMapPinLine className="size-4 text-status-orange-text" aria-hidden />
-                <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                <h3 className="text-caption-1-semibold text-text-secondary">
                   Site Visit Tracking
                 </h3>
               </div>
@@ -398,7 +399,7 @@ export function LeadDetailDrawer({
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <RiCalendarLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                <h3 className="text-caption-1-semibold text-text-secondary">
                   Follow-up &amp; Remarks
                 </h3>
               </div>
@@ -461,7 +462,7 @@ export function LeadDetailDrawer({
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center gap-2">
                     <RiHistoryLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                    <h3 className="text-caption-1-medium uppercase tracking-wider text-text-tertiary">
+                    <h3 className="text-caption-1-semibold text-text-secondary">
                       Real-Time Activity Log
                     </h3>
                   </div>
