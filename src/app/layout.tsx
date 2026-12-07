@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   title: "Aloka CRM — Lead Management Dashboard",
   description: "Aloka CRM — Plotted development lead management & sales operations",
   icons: {
-    icon: "/brand/aloka-logo.png",
+    apple: "/brand/aloka-mark.png",
   },
 };
 

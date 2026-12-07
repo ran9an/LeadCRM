@@ -18,11 +18,11 @@ export function AlokaBrandLogo({
         )}
       >
         <img
-          src="/brand/aloka-logo.png"
+          src="/brand/aloka-mark.png"
           alt="Aloka CRM"
-          width={1024}
-          height={247}
-          className="h-full w-full object-cover object-left"
+          width={256}
+          height={256}
+          className="h-full w-full object-contain"
         />
       </div>
     );
