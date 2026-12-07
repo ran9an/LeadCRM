@@ -1,5 +1,6 @@
 "use client";
 
+import { RiArrowRightSLine } from "@remixicon/react";
 import { Chip } from "@/components/base/badges/chip";
 import { ProgressBar } from "@/components/base/progress/progress";
 import { STAGE_CONFIG, type Lead, type LeadStage } from "@/data/crm-data";
@@ -40,7 +41,7 @@ export function PipelineSummaryCard({
             Lead count by stage from initial call to site visit &amp; booking
           </p>
         </div>
-        <Chip variant="subtle" color="neutral">
+        <Chip variant="subtle" color="neutral" className="tabular-nums">
           {totalCount} active leads
         </Chip>
       </div>
@@ -56,7 +57,7 @@ export function PipelineSummaryCard({
               key={stage}
               type="button"
               onClick={() => onSelectStage?.(stage)}
-              className="group flex w-full cursor-pointer flex-col gap-1.5 rounded-xl bg-background-primary-default p-2.5 text-start transition-colors hover:bg-background-primary-hover"
+              className="group flex w-full cursor-pointer flex-col gap-1.5 rounded-xl border border-separator-border bg-background-primary-default p-2.5 text-start transition-colors hover:border-border-button-hover hover:bg-background-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -64,13 +65,17 @@ export function PipelineSummaryCard({
                     {config.label}
                   </Chip>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <span className="text-body-medium text-text-primary tabular-nums">
                     {stageLeads.length} {stageLeads.length === 1 ? "lead" : "leads"}
                   </span>
-                  <span className="w-8 text-end text-caption-1-regular text-text-tertiary tabular-nums">
+                  <span className="w-9 text-end text-caption-1-regular text-text-tertiary tabular-nums">
                     {share}%
                   </span>
+                  <RiArrowRightSLine
+                    className="size-4 text-foreground-icon-tertiary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-text-primary motion-reduce:transition-none"
+                    aria-hidden
+                  />
                 </div>
               </div>
               <ProgressBar

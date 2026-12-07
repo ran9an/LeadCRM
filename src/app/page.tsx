@@ -56,6 +56,37 @@ type CrmSection =
   | "sources"
   | "activities";
 
+const SECTION_META: Record<CrmSection, { title: string; subtitle: string }> = {
+  overview: {
+    title: "Sales Operations Overview",
+    subtitle: "Track pipeline velocity, rep performance, scheduled visits, and priority follow-ups.",
+  },
+  leads: {
+    title: "Leads Directory",
+    subtitle: "Search, filter, assign, qualify, and follow up on incoming plot inquiries.",
+  },
+  pipeline: {
+    title: "Stage Pipeline Board",
+    subtitle: "Review lead distribution across stages and advance prospects through closing.",
+  },
+  projects: {
+    title: "Plot Projects",
+    subtitle: "Manage inventory, per-sq-ft pricing, RERA numbers, brochures, and layout plans.",
+  },
+  reps: {
+    title: "Sales Representatives",
+    subtitle: "Control rep active status, login details, project assignments, and pipeline load.",
+  },
+  sources: {
+    title: "Lead Sources & Webhooks",
+    subtitle: "Inspect live integrations and webhook payloads from portals, website, and ads.",
+  },
+  activities: {
+    title: "Follow-up Reminders",
+    subtitle: "Prioritize overdue calls, callbacks, WhatsApp touches, and upcoming site visits.",
+  },
+};
+
 export default function SalesRepCrmPage() {
   const {
     authReady,
@@ -419,6 +450,13 @@ export default function SalesRepCrmPage() {
 
   return (
     <div className="flex min-h-screen w-full gap-4 bg-background-full p-3 sm:p-4">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-xl focus:border focus:border-border-focus-ring focus:bg-background-primary-default focus:px-3.5 focus:py-2 focus:text-body-medium focus:text-text-primary focus:shadow-sm"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop floating sidebar */}
       <div className="hidden shrink-0 lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-32px)]">
         <SalesRepSidebar
@@ -454,7 +492,7 @@ export default function SalesRepCrmPage() {
       </Drawer>
 
       {/* Main content */}
-      <main className="flex min-w-0 flex-1 flex-col gap-5">
+      <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-5 outline-none">
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-4 py-3 shadow-xs">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -482,7 +520,7 @@ export default function SalesRepCrmPage() {
               {liveStatus === "live"
                 ? "Live"
                 : liveStatus === "connecting"
-                  ? "Syncing..."
+                  ? "Syncing…"
                   : "Offline"}
             </Chip>
             {stageFilter !== "All" && (
@@ -515,6 +553,18 @@ export default function SalesRepCrmPage() {
             </Button>
           </div>
         </header>
+
+        {/* Page Context Title Strip */}
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div className="flex flex-col gap-0.5">
+            <h1 className="text-title-2-semibold text-balance text-text-primary">
+              {SECTION_META[activeSection].title}
+            </h1>
+            <p className="text-body-regular text-pretty text-text-tertiary">
+              {SECTION_META[activeSection].subtitle}
+            </p>
+          </div>
+        </div>
 
         {/* Initial Workspace Data Skeleton */}
         {loadingData && visibleLeads.length === 0 ? (

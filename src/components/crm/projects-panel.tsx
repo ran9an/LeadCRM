@@ -403,7 +403,7 @@ export function ProjectsPanel({
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="Search projects"
-            placeholder="Search project, location, nearby..."
+            placeholder="Search project, location, nearby…"
             size="small"
             value={search}
             onChange={setSearch}
@@ -528,11 +528,14 @@ export function ProjectsPanel({
                               url: src,
                             })
                           }
-                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default transition-colors hover:border-border-button-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                         >
                           <img
                             src={src}
                             alt={`${project.name} photo ${idx + 1}`}
+                            width={144}
+                            height={96}
+                            loading="lazy"
                             className="h-full w-full object-cover"
                           />
                         </button>
@@ -826,7 +829,7 @@ export function ProjectsPanel({
                 <div className="flex items-end gap-2">
                   <Input
                     label="Or paste image URL"
-                    placeholder="https://..."
+                    placeholder="https://…"
                     value={form.imageUrlInput}
                     onChange={(v) =>
                       setForm((prev) => ({ ...prev, imageUrlInput: v }))
@@ -852,6 +855,8 @@ export function ProjectsPanel({
                         <img
                           src={src}
                           alt={`Upload ${idx + 1}`}
+                          width={96}
+                          height={64}
                           className="h-full w-full object-cover"
                         />
                         <button
@@ -863,7 +868,7 @@ export function ProjectsPanel({
                               images: prev.images.filter((_, i) => i !== idx),
                             }))
                           }
-                          className="absolute end-1 top-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-background-primary-default/90 text-text-primary shadow-xs"
+                          className="absolute end-1 top-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-background-primary-default/90 text-text-primary shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                         >
                           <RiCloseLine className="size-3.5" aria-hidden />
                         </button>
@@ -876,7 +881,7 @@ export function ProjectsPanel({
               {/* Google Map, Brochure & Layout Plan */}
               <Input
                 label="Google Map Link"
-                placeholder="https://maps.google.com/?q=..."
+                placeholder="https://maps.google.com/?q=…"
                 leadingIcon={RiMapPinLine}
                 value={form.googleMapUrl}
                 onChange={(v) => setForm((prev) => ({ ...prev, googleMapUrl: v }))}
@@ -901,7 +906,7 @@ export function ProjectsPanel({
                   </div>
                   <Input
                     aria-label="Brochure URL"
-                    placeholder="https://... or uploaded file"
+                    placeholder="https://… or uploaded file"
                     value={form.brochureName || form.brochureUrl}
                     onChange={(v) =>
                       setForm((prev) => ({
@@ -931,7 +936,7 @@ export function ProjectsPanel({
                   </div>
                   <Input
                     aria-label="Layout Plan URL"
-                    placeholder="https://... or uploaded file"
+                    placeholder="https://… or uploaded file"
                     value={form.layoutPlanName || form.layoutPlanUrl}
                     onChange={(v) =>
                       setForm((prev) => ({
@@ -946,7 +951,7 @@ export function ProjectsPanel({
 
               <Textarea
                 label="Sales Pitch & Highlights"
-                placeholder="USP, facing availability, payment schedule..."
+                placeholder="USP, facing availability, payment schedule…"
                 value={form.highlights}
                 onChange={(v) => setForm((prev) => ({ ...prev, highlights: v }))}
                 rows={3}
@@ -969,7 +974,7 @@ export function ProjectsPanel({
                 onClick={handleSave}
               >
                 {uploadingAsset
-                  ? "Uploading media..."
+                  ? "Uploading media…"
                   : editingProject
                     ? "Save Project"
                     : "Publish Project"}

@@ -181,7 +181,7 @@ export function LeadSourcesPanel({
               disabled={testing}
               onClick={handleSendTest}
             >
-              {testing ? "Testing..." : "Test Endpoint"}
+              {testing ? "Testing…" : "Test Endpoint"}
             </Button>
           </div>
         </div>
@@ -251,7 +251,7 @@ export function LeadSourcesPanel({
             disabled={refreshing}
             onClick={handleRefresh}
           >
-            {refreshing ? "Refreshing..." : "Refresh"}
+            {refreshing ? "Refreshing…" : "Refresh"}
           </Button>
         </div>
 

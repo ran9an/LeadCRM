@@ -192,7 +192,7 @@ export function NewLeadModal({
 
             <Textarea
               label="Initial Remarks"
-              placeholder="Facing preference, site visit availability, or referral details..."
+              placeholder="Facing preference, site visit availability, or referral details…"
               value={notes}
               onChange={setNotes}
               rows={3}

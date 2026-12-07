@@ -630,7 +630,7 @@ export function AdminRepsPanel({
                 disabled={saving}
                 onClick={handleCreateRep}
               >
-                {saving ? "Creating..." : "Create Sales Rep"}
+                {saving ? "Creating…" : "Create Sales Rep"}
               </Button>
             </ModalFooter>
           </>
@@ -741,7 +741,7 @@ export function AdminRepsPanel({
                     disabled={savingEdit}
                     onClick={handleSaveEdit}
                   >
-                    {savingEdit ? "Saving..." : "Save Name & Email"}
+                    {savingEdit ? "Saving…" : "Save Name & Email"}
                   </Button>
                 </div>
 
@@ -774,7 +774,7 @@ export function AdminRepsPanel({
                       disabled={resettingPassword || newRepPassword.trim().length < 6}
                       onClick={handleResetPassword}
                     >
-                      {resettingPassword ? "Resetting..." : "Reset Password"}
+                      {resettingPassword ? "Resetting…" : "Reset Password"}
                     </Button>
                   </div>
                 </div>

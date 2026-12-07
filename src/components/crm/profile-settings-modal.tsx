@@ -209,7 +209,7 @@ export function ProfileSettingsModal({
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  {uploading ? "Uploading..." : "Upload Photo"}
+                  {uploading ? "Uploading…" : "Upload Photo"}
                 </Button>
                 {(avatarUrl && !clearAvatar) && (
                   <Button
@@ -257,7 +257,7 @@ export function ProfileSettingsModal({
                   disabled={savingProfile || uploading}
                   onClick={handleSaveProfile}
                 >
-                  {savingProfile ? "Saving..." : "Save Profile"}
+                  {savingProfile ? "Saving…" : "Save Profile"}
                 </Button>
               </div>
             </div>
@@ -306,7 +306,7 @@ export function ProfileSettingsModal({
                   disabled={savingPassword || !newPassword}
                   onClick={handlePasswordSubmit}
                 >
-                  {savingPassword ? "Updating..." : "Update Password"}
+                  {savingPassword ? "Updating…" : "Update Password"}
                 </Button>
               </div>
             </div>

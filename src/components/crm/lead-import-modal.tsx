@@ -400,7 +400,7 @@ export function LeadImportModal({
               onClick={() => handleConfirmImport(close)}
             >
               {importing
-                ? "Importing..."
+                ? "Importing…"
                 : `Import ${parsedPreview.ready.length} Leads`}
             </Button>
           </ModalFooter>

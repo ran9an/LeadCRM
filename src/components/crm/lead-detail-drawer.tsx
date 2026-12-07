@@ -449,7 +449,7 @@ export function LeadDetailDrawer({
 
               <Textarea
                 label="Call / Site Visit Notes (Visible to Admin)"
-                placeholder="Record plot preference, facing, family feedback, or callback reason..."
+                placeholder="Record plot preference, facing, family feedback, or callback reason…"
                 value={notes}
                 onChange={setNotes}
                 rows={3}

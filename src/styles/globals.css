@@ -100,9 +100,26 @@ html {
 html.dark {
   color-scheme: dark;
 }
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
 body {
   background-color: var(--color-background-full);
   color: var(--color-text-primary);
+}
+button,
+[role="button"],
+a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[role="dialog"] {
+  overscroll-behavior: contain;
+}
+[id] {
+  scroll-margin-top: 1.5rem;
 }
 
 /* Theme-aware monochrome BoardUI mark. Both images keep their intrinsic

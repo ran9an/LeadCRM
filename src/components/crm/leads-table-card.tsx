@@ -431,7 +431,7 @@ export function LeadsTableCard({
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="Search leads"
-            placeholder="Search name, phone, project..."
+            placeholder="Search name, phone, project…"
             size="small"
             value={search}
             onChange={(value) => {

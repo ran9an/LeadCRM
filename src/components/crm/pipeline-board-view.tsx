@@ -96,7 +96,7 @@ export function PipelineBoardView({
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             aria-label="Filter pipeline cards"
-            placeholder="Filter name, phone, city..."
+            placeholder="Filter name, phone, city…"
             size="small"
             value={search}
             onChange={setSearch}
@@ -172,7 +172,7 @@ export function PipelineBoardView({
                       <div
                         key={lead.id}
                         className={cx(
-                          "flex flex-col gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3 transition-colors hover:bg-background-primary-hover",
+                          "flex flex-col gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3 transition-colors hover:border-border-button-hover hover:bg-background-primary-hover",
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">

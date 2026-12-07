@@ -43,7 +43,7 @@ export function LeadSearchBar({
     <div ref={containerRef} className="relative min-w-0 flex-1">
       <SearchField
         aria-label="Search leads by name, phone number, or email"
-        placeholder="Search lead by name, phone number, or email..."
+        placeholder="Search lead by name, phone number, or email…"
         value={query}
         onChange={(next) => {
           setQuery(next);

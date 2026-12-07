@@ -73,7 +73,7 @@ export function SalesRepSignIn({
             </Chip>
           </div>
           <div>
-            <h1 className="text-title-3-semibold text-text-primary">
+            <h1 className="text-title-3-semibold text-balance text-text-primary">
               Aloka CRM: {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep Sign In"}
             </h1>
           </div>
@@ -159,7 +159,7 @@ export function SalesRepSignIn({
             className="mt-1 w-full justify-center"
           >
             {submitting
-              ? "Signing in..."
+              ? "Signing in…"
               : portalRole === "admin"
                 ? "Sign In to Admin Panel"
                 : "Sign In to My Leads"}
