@@ -60,6 +60,7 @@ export function useCrmRealtime() {
             .from("leads")
             .select("*")
             .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
             .range(from, from + batchSize - 1);
           if (error || !data) break;
           allRows.push(...(data as DbLeadRow[]));

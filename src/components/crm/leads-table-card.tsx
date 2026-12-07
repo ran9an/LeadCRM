@@ -364,6 +364,7 @@ export function LeadsTableCard({
   const table = useReactTable({
     data: filteredLeads,
     columns,
+    getRowId: (row) => row.id,
     state: { sorting, pagination },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
@@ -521,14 +522,14 @@ export function LeadsTableCard({
 
         <TableBody>
           {table.getRowModel().rows.length === 0 ? (
-            <TableRow id="empty-row">
+            <TableRow key="empty-row" id="empty-row">
               <TableCell colSpan={columns.length} className="py-8 text-center text-body-regular text-text-tertiary">
                 No leads match the selected filters.
               </TableCell>
             </TableRow>
           ) : (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} id={row.original.id}>
+              <TableRow key={row.original.id} id={row.original.id}>
                 {row.getVisibleCells().map((cell) => (
                   <TableCell key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
