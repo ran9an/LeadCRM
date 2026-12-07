@@ -18,6 +18,7 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
   DEFAULT_PROJECT_NAMES,
+  generateLeadId,
   normalizePhoneDigits,
   type Lead,
   type LeadSource,
@@ -29,6 +30,7 @@ import {
 
 const SOURCES: LeadSource[] = [
   "Website",
+  "WhatsApp",
   "Meta Ads",
   "Google Ads",
   "Magicbricks",
@@ -99,6 +101,7 @@ function normalizeSource(raw: string, fallback: LeadSource): LeadSource {
   if (lower.includes("magic")) return "Magicbricks";
   if (lower.includes("99")) return "99acres";
   if (lower.includes("housing")) return "Housing.com";
+  if (lower.includes("whatsapp") || lower.includes("wa")) return "WhatsApp";
   if (lower.includes("ref")) return "Referral";
   if (lower.includes("web")) return "Website";
   return fallback;
@@ -193,7 +196,7 @@ export function LeadImportModal({
       );
 
       ready.push({
-        id: `LD-${Date.now().toString().slice(-4)}${String(idx).padStart(2, "0")}`,
+        id: generateLeadId(idx),
         name,
         phone,
         email: record.email?.trim() ?? "",

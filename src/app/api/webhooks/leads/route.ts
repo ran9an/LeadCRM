@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { normalizePhoneDigits } from "@/data/crm-data";
+import { generateLeadId, normalizePhoneDigits } from "@/data/crm-data";
 
 interface IncomingLeadPayload {
   name?: string;
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const leadId = `LD-${Math.floor(3000 + Math.random() * 6999)}`;
+  const leadId = generateLeadId();
   const email = (body.email || body.email_id || "").trim();
   const city = (body.city || body.location || "").trim();
   const plotSize = (body.plotSize || body.plot_size || "30×40 (1200 sq.ft)").trim();

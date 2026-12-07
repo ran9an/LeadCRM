@@ -13,6 +13,7 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
   DEFAULT_PROJECT_NAMES,
+  generateLeadId,
   type Lead,
   type LeadSource,
   type PlotProject,
@@ -24,6 +25,7 @@ import {
 const SOURCES: LeadSource[] = [
   "Referral",
   "Website",
+  "WhatsApp",
   "Meta Ads",
   "Google Ads",
   "Housing.com",
@@ -225,7 +227,7 @@ export function NewLeadModal({
               onClick={() => {
                 const targetAssignee = salesReps ? selectedRepId : assignedToId;
                 const newLead: Lead = {
-                  id: `LD-${Math.floor(2050 + Math.random() * 900)}`,
+                  id: generateLeadId(),
                   name: name.trim(),
                   phone: phone.trim(),
                   email: email.trim() || "not-provided@prospect.in",

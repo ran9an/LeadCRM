@@ -18,6 +18,7 @@ export type LeadSource =
   | "Magicbricks"
   | "99acres"
   | "Website"
+  | "WhatsApp"
   | "Referral";
 
 export type QualificationStatus = "Hot" | "Warm" | "Cold" | "Pending";
@@ -173,6 +174,15 @@ export function normalizePhoneDigits(phone: string): string {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
+export function generateLeadId(index?: number): string {
+  const stamp = Date.now().toString().slice(-6);
+  const tail =
+    index !== undefined
+      ? String(index % 100).padStart(2, "0")
+      : String(Math.floor(10 + Math.random() * 89));
+  return `LD-${stamp}${tail}`;
+}
+
 export function matchesLeadQuery(lead: Lead, rawQuery: string): boolean {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
@@ -292,6 +302,7 @@ export const SOURCE_CONFIG: Record<LeadSource, ChipColor> = {
   Magicbricks: "rose",
   "99acres": "cyan",
   Website: "lime",
+  WhatsApp: "lime",
   Referral: "yellow",
 };
 

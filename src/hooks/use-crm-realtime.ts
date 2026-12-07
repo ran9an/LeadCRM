@@ -52,7 +52,23 @@ export function useCrmRealtime() {
     setLoadingData(true);
 
     try {
-      const [profileRes, repsRes, projectsRes, leadsRes, remindersRes, activitiesRes] =
+      const fetchAllLeads = async () => {
+        const allRows: DbLeadRow[] = [];
+        const batchSize = 1000;
+        for (let from = 0; ; from += batchSize) {
+          const { data, error } = await supabase
+            .from("leads")
+            .select("*")
+            .order("updated_at", { ascending: false })
+            .range(from, from + batchSize - 1);
+          if (error || !data) break;
+          allRows.push(...(data as DbLeadRow[]));
+          if (data.length < batchSize) break;
+        }
+        return allRows;
+      };
+
+      const [profileRes, repsRes, projectsRes, allLeadRows, remindersRes, activitiesRes] =
         await Promise.all([
           supabase.from("profiles").select("*").eq("id", userId).single(),
           supabase
@@ -62,7 +78,7 @@ export function useCrmRealtime() {
             .eq("is_active", true)
             .order("created_at", { ascending: true }),
           supabase.from("projects").select("*").order("id", { ascending: true }),
-          supabase.from("leads").select("*").order("updated_at", { ascending: false }),
+          fetchAllLeads(),
           supabase.from("reminders").select("*").order("created_at", { ascending: false }),
           supabase
             .from("lead_activities")
@@ -98,9 +114,7 @@ export function useCrmRealtime() {
       if (projectsRes.data) {
         setProjects((projectsRes.data as DbProjectRow[]).map(mapDbProject));
       }
-      if (leadsRes.data) {
-        setLeads((leadsRes.data as DbLeadRow[]).map(mapDbLead));
-      }
+      setLeads(allLeadRows.map(mapDbLead));
       if (remindersRes.data) {
         setReminders((remindersRes.data as DbReminderRow[]).map(mapDbReminder));
       }
@@ -719,6 +733,29 @@ export function useCrmRealtime() {
     }
   };
 
+  const fetchLeadActivities = useCallback(async (leadId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data } = await supabase
+      .from("lead_activities")
+      .select("*")
+      .eq("lead_id", leadId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (!data || data.length === 0) return;
+    const mapped = (data as DbLeadActivityRow[]).map(mapDbActivity);
+    setActivities((prev) => {
+      const seen = new Set(prev.map((a) => a.id));
+      const merged = [...prev];
+      for (const item of mapped) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+      return merged.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    });
+  }, []);
+
   return {
     authReady,
     loadingData,
@@ -741,6 +778,7 @@ export function useCrmRealtime() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    fetchLeadActivities,
     uploadProjectAsset,
     addProject,
     updateProject,

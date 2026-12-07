@@ -76,6 +76,7 @@ export default function SalesRepCrmPage() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    fetchLeadActivities,
     uploadProjectAsset,
     addProject,
     updateProject,
@@ -269,6 +270,7 @@ export default function SalesRepCrmPage() {
   const handleOpenLead = (lead: Lead) => {
     setSelectedLeadId(lead.id);
     setDrawerOpen(true);
+    void fetchLeadActivities(lead.id);
   };
 
   const handleOpenLeadById = (leadId: string) => {
