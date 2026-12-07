@@ -86,6 +86,8 @@ const QUALIFICATIONS: ("All" | QualificationStatus)[] = [
   "Pending",
 ];
 
+const PAGE_SIZE_OPTIONS = [25, 50, 75, 100] as const;
+
 function getInitials(name: string) {
   return name
     .trim()
@@ -125,7 +127,7 @@ export function LeadsTableCard({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
-    pageSize: 10,
+    pageSize: 25,
   });
 
   const filteredLeads = useMemo(() => {
@@ -541,18 +543,42 @@ export function LeadsTableCard({
         </TableBody>
       </Table>
 
-      {pageCount > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span className="text-caption-1-regular text-text-tertiary">
-            Page {pagination.pageIndex + 1} of {pageCount}
-          </span>
-          <Pagination
-            page={pagination.pageIndex + 1}
-            totalPages={pageCount}
-            onChange={(nextPage) =>
-              setPagination((prev) => ({ ...prev, pageIndex: nextPage - 1 }))
-            }
-          />
+      {filteredLeads.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-caption-1-regular text-text-tertiary">
+              Page {pagination.pageIndex + 1} of {pageCount}
+            </span>
+            <Select
+              aria-label="Rows per page"
+              size="sm"
+              selectedKey={String(pagination.pageSize)}
+              onSelectionChange={(key) => {
+                if (key) {
+                  setPagination({
+                    pageIndex: 0,
+                    pageSize: Number(key),
+                  });
+                }
+              }}
+            >
+              {PAGE_SIZE_OPTIONS.map((size) => (
+                <SelectItem key={String(size)} id={String(size)}>
+                  {size} per page
+                </SelectItem>
+              ))}
+            </Select>
+          </div>
+
+          {pageCount > 1 && (
+            <Pagination
+              page={pagination.pageIndex + 1}
+              totalPages={pageCount}
+              onChange={(nextPage) =>
+                setPagination((prev) => ({ ...prev, pageIndex: nextPage - 1 }))
+              }
+            />
+          )}
         </div>
       )}
     </section>
