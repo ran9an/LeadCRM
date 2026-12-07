@@ -4,14 +4,18 @@ import { useState } from "react";
 import {
   RiAddLine,
   RiDeleteBinLine,
+  RiEditLine,
   RiEyeLine,
+  RiKey2Line,
   RiMailLine,
+  RiSave3Line,
   RiShieldUserLine,
   RiUserAddLine,
 } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
+import { Divider } from "@/components/base/divider/divider";
 import { Input } from "@/components/base/input/input";
 import {
   Modal,
@@ -20,12 +24,19 @@ import {
   ModalHeader,
 } from "@/components/base/modal/modal";
 import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/base/segmented-control/segmented-control";
+import { Switch } from "@/components/base/switch/switch";
+import { toast } from "@/components/base/toast/toast";
+import {
   DEFAULT_PROJECT_NAMES,
   type FollowUpReminder,
   type Lead,
   type PlotProject,
   type SalesRep,
 } from "@/data/crm-data";
+import { cx } from "@/utils/cx";
 
 const AVATAR_COLORS: ("blue" | "lime" | "pink" | "neutral")[] = [
   "blue",
@@ -42,12 +53,17 @@ function computeInitials(name: string) {
   return (parts[0]?.slice(0, 2) ?? "SR").toUpperCase();
 }
 
+type StatusFilter = "all" | "active" | "inactive";
+
 export function AdminRepsPanel({
   salesReps,
   leads,
   reminders,
   projectNames = DEFAULT_PROJECT_NAMES,
   onAddRep,
+  onUpdateRep,
+  onToggleRepActive,
+  onResetRepPassword,
   onRemoveRep,
   onViewRepLeads,
   compact = false,
@@ -64,10 +80,23 @@ export function AdminRepsPanel({
     avatarColor: SalesRep["avatarColor"];
     assignedProjects: string[];
   }) => Promise<unknown>;
+  onUpdateRep: (input: {
+    id: string;
+    name: string;
+    email: string;
+    initials?: string;
+    assignedProjects?: string[];
+  }) => Promise<unknown>;
+  onToggleRepActive: (repId: string, isActive: boolean) => Promise<unknown>;
+  onResetRepPassword: (repId: string, newPassword: string) => Promise<void>;
   onRemoveRep: (repId: string) => Promise<void>;
   onViewRepLeads: (repId: string) => void;
   compact?: boolean;
 }) {
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [togglingRepId, setTogglingRepId] = useState<string | null>(null);
+
+  // Add Rep modal state
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -78,9 +107,28 @@ export function AdminRepsPanel({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Edit Rep / Reset Password modal state
+  const [editingRep, setEditingRep] = useState<SalesRep | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editProjects, setEditProjects] = useState<PlotProject[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [newRepPassword, setNewRepPassword] = useState("");
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [confirmUnassign, setConfirmUnassign] = useState(false);
+
+  const activeRepsCount = salesReps.filter((r) => r.isActive).length;
+  const inactiveRepsCount = salesReps.filter((r) => !r.isActive).length;
   const unassignedCount = leads.filter(
-    (l) => !salesReps.some((r) => r.id === l.assignedTo),
+    (l) => !salesReps.some((r) => r.id === l.assignedTo && r.isActive),
   ).length;
+
+  const displayedReps = salesReps.filter((rep) => {
+    if (statusFilter === "active") return rep.isActive;
+    if (statusFilter === "inactive") return !rep.isActive;
+    return true;
+  });
 
   const toggleProject = (project: PlotProject) => {
     setProjects((prev) =>
@@ -88,6 +136,42 @@ export function AdminRepsPanel({
         ? prev.filter((p) => p !== project)
         : [...prev, project],
     );
+  };
+
+  const toggleEditProject = (project: PlotProject) => {
+    setEditProjects((prev) =>
+      prev.includes(project)
+        ? prev.filter((p) => p !== project)
+        : [...prev, project],
+    );
+  };
+
+  const openEditModal = (rep: SalesRep) => {
+    setEditingRep(rep);
+    setEditName(rep.name);
+    setEditEmail(rep.email);
+    setEditProjects(
+      rep.assignedProjects.length > 0
+        ? rep.assignedProjects
+        : [projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]],
+    );
+    setEditError(null);
+    setNewRepPassword("");
+    setConfirmUnassign(false);
+  };
+
+  const handleToggleActive = async (rep: SalesRep, nextActive: boolean) => {
+    setTogglingRepId(rep.id);
+    try {
+      await onToggleRepActive(rep.id, nextActive);
+    } catch (err) {
+      toast.error("Status update failed", {
+        description:
+          err instanceof Error ? err.message : "Could not change rep status.",
+      });
+    } finally {
+      setTogglingRepId(null);
+    }
   };
 
   const handleCreateRep = async () => {
@@ -127,17 +211,81 @@ export function AdminRepsPanel({
     }
   };
 
+  const handleSaveEdit = async () => {
+    if (!editingRep) return;
+    const trimmedName = editName.trim();
+    const trimmedEmail = editEmail.trim().toLowerCase();
+    if (!trimmedName || !trimmedEmail || !trimmedEmail.includes("@")) {
+      setEditError("Please enter a valid full name and work email address.");
+      return;
+    }
+    if (
+      salesReps.some(
+        (r) => r.id !== editingRep.id && r.email.toLowerCase() === trimmedEmail,
+      )
+    ) {
+      setEditError("Another sales representative already uses this email address.");
+      return;
+    }
+
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updated = (await onUpdateRep({
+        id: editingRep.id,
+        name: trimmedName,
+        email: trimmedEmail,
+        initials: computeInitials(trimmedName),
+        assignedProjects:
+          editProjects.length > 0 ? editProjects : [DEFAULT_PROJECT_NAMES[0]],
+      })) as SalesRep;
+      setEditingRep(updated);
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update sales representative.",
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!editingRep) return;
+    const trimmed = newRepPassword.trim();
+    if (trimmed.length < 6) {
+      setEditError("Reset password must be at least 6 characters.");
+      return;
+    }
+    setResettingPassword(true);
+    setEditError(null);
+    try {
+      await onResetRepPassword(editingRep.id, trimmed);
+      setNewRepPassword("");
+    } catch (err) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to reset password.",
+      );
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   return (
     <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-title-3-semibold text-text-primary">
               Sales Representatives &amp; Progress
             </h2>
             <Chip variant="subtle" color="blue">
-              {salesReps.length} Active Reps
+              {activeRepsCount} Active
             </Chip>
+            {inactiveRepsCount > 0 && (
+              <Chip variant="subtle" color="neutral">
+                {inactiveRepsCount} Inactive
+              </Chip>
+            )}
             {unassignedCount > 0 && (
               <Chip variant="subtle" color="orange">
                 {unassignedCount} Unassigned Leads
@@ -145,22 +293,45 @@ export function AdminRepsPanel({
             )}
           </div>
           <p className="text-caption-1-regular text-text-tertiary">
-            Monitor pipeline progress per sales rep, assign or remove reps, and drill into assigned leads.
+            Toggle active/inactive reps, edit rep email or name, reset passwords, and inspect lead pipelines.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="small"
-          leadingIcon={RiUserAddLine}
-          onClick={() => setAddOpen(true)}
-        >
-          Add Sales Rep
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {inactiveRepsCount > 0 && (
+            <SegmentedControl
+              aria-label="Filter sales reps by status"
+              selectedKeys={[statusFilter]}
+              onSelectionChange={(keys) => {
+                const first = Array.from(keys)[0];
+                if (first) setStatusFilter(String(first) as StatusFilter);
+              }}
+            >
+              <SegmentedControlItem key="all" id="all">
+                All ({salesReps.length})
+              </SegmentedControlItem>
+              <SegmentedControlItem key="active" id="active">
+                Active ({activeRepsCount})
+              </SegmentedControlItem>
+              <SegmentedControlItem key="inactive" id="inactive">
+                Inactive ({inactiveRepsCount})
+              </SegmentedControlItem>
+            </SegmentedControl>
+          )}
+
+          <Button
+            variant="primary"
+            size="small"
+            leadingIcon={RiUserAddLine}
+            onClick={() => setAddOpen(true)}
+          >
+            Add Sales Rep
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {salesReps.map((rep) => {
+        {displayedReps.map((rep) => {
           const repLeads = leads.filter((l) => l.assignedTo === rep.id);
           const qualifiedOrHot = repLeads.filter(
             (l) => l.stage === "Qualified" || l.qualification === "Hot",
@@ -184,18 +355,29 @@ export function AdminRepsPanel({
           return (
             <div
               key={rep.id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4"
+              className={cx(
+                "flex flex-col justify-between gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4 transition-opacity",
+                !rep.isActive && "opacity-75",
+              )}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <Avatar size="md" color={rep.avatarColor} initials={rep.initials} />
+                  <Avatar
+                    size="md"
+                    src={rep.avatarUrl}
+                    color={rep.avatarColor}
+                    initials={rep.initials}
+                  />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-body-medium text-text-primary">
                         {rep.name}
                       </p>
-                      <Chip variant="subtle" color="lime">
-                        Active
+                      <Chip
+                        variant="subtle"
+                        color={rep.isActive ? "lime" : "neutral"}
+                      >
+                        {rep.isActive ? "Active" : "Inactive"}
                       </Chip>
                     </div>
                     <p className="flex items-center gap-1 truncate text-caption-1-regular text-text-tertiary">
@@ -205,7 +387,15 @@ export function AdminRepsPanel({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Switch
+                    aria-label={`Toggle active status for ${rep.name}`}
+                    isSelected={rep.isActive}
+                    isDisabled={togglingRepId === rep.id}
+                    onChange={(selected) => handleToggleActive(rep, selected)}
+                  >
+                    {rep.isActive ? "Active" : "Paused"}
+                  </Switch>
                   <Button
                     variant="secondary"
                     size="small"
@@ -218,10 +408,10 @@ export function AdminRepsPanel({
                     variant="secondary"
                     size="small"
                     iconOnly
-                    leadingIcon={RiDeleteBinLine}
-                    aria-label={`Remove ${rep.name}`}
-                    title={`Remove ${rep.name}`}
-                    onClick={() => onRemoveRep(rep.id)}
+                    leadingIcon={RiEditLine}
+                    aria-label={`Edit ${rep.name}`}
+                    title={`Edit ${rep.name} & reset password`}
+                    onClick={() => openEditModal(rep)}
                   />
                 </div>
               </div>
@@ -272,7 +462,13 @@ export function AdminRepsPanel({
         })}
       </div>
 
-      <Modal isOpen={addOpen} onOpenChange={setAddOpen} size="md" aria-label="Add sales representative">
+      {/* Add Rep Modal */}
+      <Modal
+        isOpen={addOpen}
+        onOpenChange={setAddOpen}
+        size="md"
+        aria-label="Add sales representative"
+      >
         {({ close }) => (
           <>
             <ModalHeader
@@ -325,11 +521,12 @@ export function AdminRepsPanel({
                         key={proj}
                         type="button"
                         onClick={() => toggleProject(proj)}
-                        className={`cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors ${
+                        className={cx(
+                          "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors",
                           active
                             ? "border-accent-500 bg-accent-50 text-accent-700"
-                            : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover"
-                        }`}
+                            : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover",
+                        )}
                       >
                         {proj}
                       </button>
@@ -359,6 +556,206 @@ export function AdminRepsPanel({
             </ModalFooter>
           </>
         )}
+      </Modal>
+
+      {/* Edit Rep & Reset Password Modal */}
+      <Modal
+        isOpen={Boolean(editingRep)}
+        onOpenChange={(open) => {
+          if (!open) setEditingRep(null);
+        }}
+        size="md"
+        aria-label="Edit sales representative"
+      >
+        {({ close }) =>
+          editingRep && (
+            <>
+              <ModalHeader
+                title={`Manage ${editingRep.name}`}
+                description="Update account name, login email, project access, or issue a new password."
+              />
+              <ModalBody className="flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar
+                      size="md"
+                      src={editingRep.avatarUrl}
+                      color={editingRep.avatarColor}
+                      initials={editingRep.initials}
+                    />
+                    <div>
+                      <p className="text-body-medium text-text-primary">Account Status</p>
+                      <p className="text-caption-1-regular text-text-tertiary">
+                        {editingRep.isActive
+                          ? "Can sign in and receive leads"
+                          : "Paused — login blocked"}
+                      </p>
+                    </div>
+                  </div>
+                  <Switch
+                    aria-label={`Toggle status for ${editingRep.name}`}
+                    isSelected={editingRep.isActive}
+                    isDisabled={togglingRepId === editingRep.id}
+                    onChange={async (selected) => {
+                      await handleToggleActive(editingRep, selected);
+                      setEditingRep((prev) =>
+                        prev ? { ...prev, isActive: selected } : null,
+                      );
+                    }}
+                  >
+                    {editingRep.isActive ? "Active" : "Inactive"}
+                  </Switch>
+                </div>
+
+                <Input
+                  label="Full Name"
+                  isRequired
+                  value={editName}
+                  onChange={(v) => {
+                    setEditName(v);
+                    if (editError) setEditError(null);
+                  }}
+                />
+                <Input
+                  label="Work Email (Login ID)"
+                  type="email"
+                  isRequired
+                  value={editEmail}
+                  onChange={(v) => {
+                    setEditEmail(v);
+                    if (editError) setEditError(null);
+                  }}
+                />
+
+                <div className="flex flex-col gap-2">
+                  <span className="flex items-center gap-1.5 text-caption-1-medium text-text-secondary">
+                    <RiShieldUserLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                    <span>Assigned Projects</span>
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {projectNames.map((proj) => {
+                      const active = editProjects.includes(proj);
+                      return (
+                        <button
+                          key={proj}
+                          type="button"
+                          onClick={() => toggleEditProject(proj)}
+                          className={cx(
+                            "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors",
+                            active
+                              ? "border-accent-500 bg-accent-50 text-accent-700"
+                              : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover",
+                          )}
+                        >
+                          {proj}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
+                    size="small"
+                    leadingIcon={RiSave3Line}
+                    disabled={savingEdit}
+                    onClick={handleSaveEdit}
+                  >
+                    {savingEdit ? "Saving..." : "Save Name & Email"}
+                  </Button>
+                </div>
+
+                <Divider />
+
+                <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="flex items-center gap-2">
+                    <RiKey2Line className="size-4 text-foreground-icon-secondary" aria-hidden />
+                    <span className="text-body-medium text-text-primary">
+                      Reset Rep Password
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <div className="min-w-0 flex-1">
+                      <Input
+                        label="New Password (min 6 characters)"
+                        type="text"
+                        placeholder="e.g., aloka@2026"
+                        value={newRepPassword}
+                        onChange={(v) => {
+                          setNewRepPassword(v);
+                          if (editError) setEditError(null);
+                        }}
+                      />
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiKey2Line}
+                      disabled={resettingPassword || newRepPassword.trim().length < 6}
+                      onClick={handleResetPassword}
+                    >
+                      {resettingPassword ? "Resetting..." : "Reset Password"}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="min-w-0">
+                    <p className="text-caption-1-semibold text-text-primary">
+                      Deactivate &amp; Unassign All Leads
+                    </p>
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Moves all leads owned by {editingRep.name} to Unassigned and pauses access.
+                    </p>
+                  </div>
+                  {confirmUnassign ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onClick={() => setConfirmUnassign(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="small"
+                        leadingIcon={RiDeleteBinLine}
+                        onClick={async () => {
+                          await onRemoveRep(editingRep.id);
+                          setEditingRep(null);
+                        }}
+                      >
+                        Confirm
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      leadingIcon={RiDeleteBinLine}
+                      onClick={() => setConfirmUnassign(true)}
+                    >
+                      Unassign &amp; Pause
+                    </Button>
+                  )}
+                </div>
+
+                {editError && (
+                  <p className="text-caption-1-medium text-text-error-primary">
+                    {editError}
+                  </p>
+                )}
+              </ModalBody>
+              <ModalFooter>
+                <Button variant="secondary" onClick={close}>
+                  Close
+                </Button>
+              </ModalFooter>
+            </>
+          )
+        }
       </Modal>
     </section>
   );

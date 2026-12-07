@@ -23,6 +23,7 @@ export interface DbProfileRow {
   company: string;
   initials: string;
   avatar_color: "neutral" | "blue" | "lime" | "pink";
+  avatar_url?: string | null;
   assigned_projects: string[] | null;
   is_active: boolean;
 }
@@ -120,6 +121,7 @@ export function mapProfileToUser(row: DbProfileRow): CrmUser {
       company: row.company || "Aloka Developers",
       initials: row.initials,
       avatarColor: row.avatar_color ?? "neutral",
+      avatarUrl: row.avatar_url ?? undefined,
     };
     return admin;
   }
@@ -132,7 +134,9 @@ export function mapProfileToUser(row: DbProfileRow): CrmUser {
     company: row.company || "Aloka Developers",
     initials: row.initials,
     avatarColor: row.avatar_color ?? "blue",
+    avatarUrl: row.avatar_url ?? undefined,
     assignedProjects: row.assigned_projects ?? [],
+    isActive: row.is_active,
   };
   return rep;
 }

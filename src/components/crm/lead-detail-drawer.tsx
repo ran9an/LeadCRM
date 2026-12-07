@@ -266,7 +266,7 @@ export function LeadDetailDrawer({
                     </SelectItem>
                     {salesReps.map((rep) => (
                       <SelectItem key={rep.id} id={rep.id}>
-                        {rep.name}
+                        {rep.isActive ? rep.name : `${rep.name} (Inactive)`}
                       </SelectItem>
                     ))}
                   </Select>

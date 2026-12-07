@@ -35,6 +35,7 @@ import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
 import { PipelineBoardView } from "@/components/crm/pipeline-board-view";
 import { PipelineSummaryCard } from "@/components/crm/pipeline-summary-card";
+import { ProfileSettingsModal } from "@/components/crm/profile-settings-modal";
 import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
@@ -83,6 +84,12 @@ export default function SalesRepCrmPage() {
     deleteProject,
     addSalesRep,
     removeSalesRep,
+    toggleSalesRepActive,
+    updateSalesRep,
+    resetSalesRepPassword,
+    uploadProfileAvatar,
+    updateMyProfile,
+    changeMyPassword,
   } = useCrmRealtime();
 
   const [activeSection, setActiveSection] = useState<CrmSection>("overview");
@@ -92,6 +99,7 @@ export default function SalesRepCrmPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [currentYear, setCurrentYear] = useState(2026);
 
@@ -122,6 +130,11 @@ export default function SalesRepCrmPage() {
     window.addEventListener("hashchange", syncFromHash);
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
+
+  const activeSalesReps = useMemo(
+    () => salesReps.filter((r) => r.isActive),
+    [salesReps],
+  );
 
   const visibleLeads = useMemo(() => {
     if (!currentUser) return [];
@@ -186,7 +199,7 @@ export default function SalesRepCrmPage() {
           label: "Sales Reps",
           icon: RiTeamLine,
           href: "#reps",
-          badge: salesReps.length,
+          badge: activeSalesReps.length,
         },
         {
           key: "sources",
@@ -225,7 +238,7 @@ export default function SalesRepCrmPage() {
         delta: `${newLeadsCount} new`,
         deltaColor: newLeadsCount > 0 ? "lime" : "neutral",
         tone: "blue",
-        caption: isAdmin ? `Across ${salesReps.length} reps` : "Active in your pipeline",
+        caption: isAdmin ? `Across ${activeSalesReps.length} reps` : "Active in your pipeline",
         hint: isAdmin
           ? "Total active leads across all sales representatives and unassigned queue."
           : "Total active leads assigned specifically to you.",
@@ -265,7 +278,7 @@ export default function SalesRepCrmPage() {
           : "Assigned prospects who completed a physical site visit.",
       },
     ];
-  }, [visibleLeads, dueCount, isAdmin, salesReps.length]);
+  }, [visibleLeads, dueCount, isAdmin, activeSalesReps.length]);
 
   const handleOpenLead = (lead: Lead) => {
     setSelectedLeadId(lead.id);
@@ -322,6 +335,7 @@ export default function SalesRepCrmPage() {
           selected={activeSection}
           rep={currentUser}
           onSignOut={handleSignOut}
+          onOpenProfile={() => setProfileOpen(true)}
         />
       </div>
 
@@ -342,6 +356,7 @@ export default function SalesRepCrmPage() {
               selected={activeSection}
               rep={currentUser}
               onSignOut={handleSignOut}
+              onOpenProfile={() => setProfileOpen(true)}
             />
           </div>
         )}
@@ -424,6 +439,9 @@ export default function SalesRepCrmPage() {
                 reminders={reminders}
                 projectNames={projectNames}
                 onAddRep={addSalesRep}
+                onUpdateRep={updateSalesRep}
+                onToggleRepActive={toggleSalesRepActive}
+                onResetRepPassword={resetSalesRepPassword}
                 onRemoveRep={handleRemoveRep}
                 onViewRepLeads={(repId) => {
                   setRepFilter(repId);
@@ -516,6 +534,9 @@ export default function SalesRepCrmPage() {
             reminders={reminders}
             projectNames={projectNames}
             onAddRep={addSalesRep}
+            onUpdateRep={updateSalesRep}
+            onToggleRepActive={toggleSalesRepActive}
+            onResetRepPassword={resetSalesRepPassword}
             onRemoveRep={handleRemoveRep}
             onViewRepLeads={(repId) => {
               setRepFilter(repId);
@@ -580,11 +601,21 @@ export default function SalesRepCrmPage() {
           isOpen={importOpen}
           onOpenChange={setImportOpen}
           existingLeads={leads}
-          salesReps={salesReps}
+          salesReps={activeSalesReps}
           projectNames={projectNames}
           onImport={importLeads}
         />
       )}
+
+      {/* Profile & Security Modal (Admin & Sales Rep) */}
+      <ProfileSettingsModal
+        isOpen={profileOpen}
+        onOpenChange={setProfileOpen}
+        user={currentUser}
+        onUploadAvatar={uploadProfileAvatar}
+        onSaveProfile={updateMyProfile}
+        onChangePassword={changeMyPassword}
+      />
     </div>
   );
 }

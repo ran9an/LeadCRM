@@ -209,11 +209,13 @@ export function NewLeadModal({
                 <SelectItem key="unassigned" id="unassigned">
                   Unassigned (Queue)
                 </SelectItem>
-                {salesReps.map((rep) => (
-                  <SelectItem key={rep.id} id={rep.id}>
-                    {rep.name} ({rep.email})
-                  </SelectItem>
-                ))}
+                {salesReps
+                  .filter((rep) => rep.isActive)
+                  .map((rep) => (
+                    <SelectItem key={rep.id} id={rep.id}>
+                      {rep.name} ({rep.email})
+                    </SelectItem>
+                  ))}
               </Select>
             )}
           </ModalBody>

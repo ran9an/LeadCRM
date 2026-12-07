@@ -76,7 +76,7 @@ export function useCrmRealtime() {
             .from("profiles")
             .select("*")
             .eq("role", "Sales Representative")
-            .eq("is_active", true)
+            .order("is_active", { ascending: false })
             .order("created_at", { ascending: true }),
           supabase.from("projects").select("*").order("id", { ascending: true }),
           fetchAllLeads(),
@@ -256,17 +256,21 @@ export function useCrmRealtime() {
             return;
           }
           const row = payload.new as DbProfileRow;
-          if (currentUserRef.current?.id === row.id && !row.is_active) {
-            supabase.auth.signOut();
-            toast.error("Access revoked", {
-              description: "Your account was deactivated by an Administrator.",
-            });
-            return;
+          if (currentUserRef.current?.id === row.id) {
+            if (!row.is_active) {
+              supabase.auth.signOut();
+              toast.error("Access revoked", {
+                description: "Your account was deactivated by an Administrator.",
+              });
+              return;
+            }
+            setCurrentUser(mapProfileToUser(row));
           }
           if (row.role === "Sales Representative") {
             const user = mapProfileToUser(row) as SalesRep;
+            const viewerIsAdmin = currentUserRef.current?.role === "Admin";
             setSalesReps((prev) => {
-              if (!row.is_active) {
+              if (!row.is_active && !viewerIsAdmin) {
                 return prev.filter((r) => r.id !== row.id);
               }
               const exists = prev.some((r) => r.id === user.id);
@@ -336,7 +340,11 @@ export function useCrmRealtime() {
       password,
     });
     if (error || !data.user) {
-      throw new Error(error?.message ?? "Invalid email or password.");
+      const msg = error?.message ?? "Invalid email or password.";
+      if (msg.toLowerCase().includes("banned")) {
+        throw new Error("This account has been paused/deactivated by an Administrator.");
+      }
+      throw new Error(msg);
     }
     const { data: profile, error: profErr } = await supabase
       .from("profiles")
@@ -721,7 +729,9 @@ export function useCrmRealtime() {
       toast.error("Failed to remove sales rep", { description: error.message });
       return;
     }
-    setSalesReps((prev) => prev.filter((r) => r.id !== repId));
+    setSalesReps((prev) =>
+      prev.map((r) => (r.id === repId ? { ...r, isActive: false } : r)),
+    );
     setLeads((prev) =>
       prev.map((l) =>
         l.assignedTo === repId ? { ...l, assignedTo: "unassigned" } : l,
@@ -732,6 +742,124 @@ export function useCrmRealtime() {
         description: `${target.name} deactivated. Their leads were moved to Unassigned.`,
       });
     }
+  };
+
+  const toggleSalesRepActive = async (repId: string, isActive: boolean) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("admin_set_sales_rep_active", {
+      p_rep_id: repId,
+      p_is_active: isActive,
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? "Failed to update sales rep status.");
+    }
+    const updated = mapProfileToUser(data as DbProfileRow) as SalesRep;
+    setSalesReps((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    toast.success(isActive ? "Sales Rep activated" : "Sales Rep deactivated", {
+      description: isActive
+        ? `${updated.name} can now sign in and handle leads.`
+        : `${updated.name} has been paused and cannot sign in.`,
+    });
+    return updated;
+  };
+
+  const updateSalesRep = async (input: {
+    id: string;
+    name: string;
+    email: string;
+    initials?: string;
+    assignedProjects?: string[];
+  }) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("admin_update_sales_rep", {
+      p_rep_id: input.id,
+      p_full_name: input.name,
+      p_email: input.email,
+      p_initials: input.initials ?? null,
+      p_assigned_projects: input.assignedProjects ?? null,
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? "Failed to update sales rep details.");
+    }
+    const updated = mapProfileToUser(data as DbProfileRow) as SalesRep;
+    setSalesReps((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    toast.success("Sales Rep updated", {
+      description: `${updated.name} (${updated.email}) details saved.`,
+    });
+    return updated;
+  };
+
+  const resetSalesRepPassword = async (repId: string, newPassword: string) => {
+    const target = salesReps.find((r) => r.id === repId);
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.rpc("admin_reset_sales_rep_password", {
+      p_rep_id: repId,
+      p_new_password: newPassword,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+    toast.success("Password reset", {
+      description: target
+        ? `Updated password for ${target.name} (${target.email}).`
+        : "Sales rep password updated.",
+    });
+  };
+
+  const uploadProfileAvatar = async (file: File): Promise<string> => {
+    const user = currentUserRef.current;
+    if (!user) throw new Error("You must be signed in to upload a profile picture.");
+    const supabase = getSupabaseBrowserClient();
+    const ext = file.name.split(".").pop()?.replace(/[^a-zA-Z0-9]+/g, "") || "png";
+    const path = `${user.id}/${Date.now()}-avatar.${ext}`;
+    const { error } = await supabase.storage
+      .from("profile-avatars")
+      .upload(path, file, { upsert: true });
+    if (error) {
+      throw new Error(error.message);
+    }
+    const { data } = supabase.storage.from("profile-avatars").getPublicUrl(path);
+    return data.publicUrl;
+  };
+
+  const updateMyProfile = async (input: {
+    name: string;
+    initials?: string;
+    avatarUrl?: string | null;
+    clearAvatar?: boolean;
+  }) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("update_my_profile", {
+      p_full_name: input.name,
+      p_initials: input.initials ?? null,
+      p_avatar_url: input.avatarUrl ?? null,
+      p_clear_avatar: Boolean(input.clearAvatar),
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? "Failed to update profile.");
+    }
+    const updatedUser = mapProfileToUser(data as DbProfileRow);
+    setCurrentUser(updatedUser);
+    if (updatedUser.role === "Sales Representative") {
+      setSalesReps((prev) =>
+        prev.map((r) => (r.id === updatedUser.id ? updatedUser : r)),
+      );
+    }
+    toast.success("Profile updated", {
+      description: `Your profile (${updatedUser.name}) has been saved.`,
+    });
+    return updatedUser;
+  };
+
+  const changeMyPassword = async (newPassword: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new Error(error.message);
+    }
+    toast.success("Password changed", {
+      description: "Your new login password is active immediately.",
+    });
   };
 
   const fetchLeadActivities = useCallback(async (leadId: string) => {
@@ -786,5 +914,11 @@ export function useCrmRealtime() {
     deleteProject,
     addSalesRep,
     removeSalesRep,
+    toggleSalesRepActive,
+    updateSalesRep,
+    resetSalesRepPassword,
+    uploadProfileAvatar,
+    updateMyProfile,
+    changeMyPassword,
   };
 }

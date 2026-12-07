@@ -93,7 +93,9 @@ export interface SalesRep {
   company: string;
   initials: string;
   avatarColor: "neutral" | "blue" | "lime" | "pink";
+  avatarUrl?: string;
   assignedProjects: PlotProject[];
+  isActive: boolean;
 }
 
 export interface AdminUser {
@@ -104,6 +106,7 @@ export interface AdminUser {
   company: string;
   initials: string;
   avatarColor: "neutral" | "blue" | "lime" | "pink";
+  avatarUrl?: string;
 }
 
 export interface LeadActivity {

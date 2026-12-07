@@ -4,6 +4,7 @@ import { useState, type ComponentType } from "react";
 import {
   RiCloseLine,
   RiLogoutBoxRLine,
+  RiSettings3Line,
   RiSideBarFill,
 } from "@remixicon/react";
 import type { DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
@@ -86,6 +87,7 @@ export function SalesRepSidebar({
   selected,
   rep,
   onSignOut,
+  onOpenProfile,
   mobile = false,
   onClose,
 }: {
@@ -93,6 +95,7 @@ export function SalesRepSidebar({
   selected: string;
   rep: CrmUser;
   onSignOut: () => void;
+  onOpenProfile?: () => void;
   mobile?: boolean;
   onClose?: () => void;
 }) {
@@ -186,17 +189,45 @@ export function SalesRepSidebar({
             collapsed && !mobile && "items-center p-1.5",
           )}
         >
-          <div className="flex items-center gap-2.5">
-            <Avatar size="sm" color={rep.avatarColor} initials={rep.initials} />
-            {(!collapsed || mobile) && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body-medium text-text-primary">
-                  {rep.name}
-                </p>
-                <p className="truncate text-caption-1-regular text-text-tertiary">
-                  {rep.email}
-                </p>
-              </div>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenProfile?.();
+                if (mobile) onClose?.();
+              }}
+              aria-label="Edit my profile and password"
+              title="Edit profile & password"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl text-start transition-colors hover:bg-background-primary-hover"
+            >
+              <Avatar
+                size="sm"
+                src={rep.avatarUrl}
+                color={rep.avatarColor}
+                initials={rep.initials}
+              />
+              {(!collapsed || mobile) && (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body-medium text-text-primary">
+                    {rep.name}
+                  </p>
+                  <p className="truncate text-caption-1-regular text-text-tertiary">
+                    {rep.email}
+                  </p>
+                </div>
+              )}
+            </button>
+            {(!collapsed || mobile) && onOpenProfile && (
+              <IconButton
+                icon={RiSettings3Line}
+                size="small"
+                aria-label="Profile settings"
+                title="Profile & password settings"
+                onClick={() => {
+                  onOpenProfile();
+                  if (mobile) onClose?.();
+                }}
+              />
             )}
           </div>
 
