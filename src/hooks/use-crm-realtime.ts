@@ -10,6 +10,7 @@ import type {
   LeadStage,
   ProjectDetail,
   SalesRep,
+  WebhookEvent,
 } from "@/data/crm-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -17,6 +18,7 @@ import {
   mapDbLead,
   mapDbProject,
   mapDbReminder,
+  mapDbWebhookEvent,
   mapLeadToDb,
   mapProfileToUser,
   mapProjectToDb,
@@ -25,6 +27,7 @@ import {
   type DbProfileRow,
   type DbProjectRow,
   type DbReminderRow,
+  type DbWebhookEventRow,
 } from "@/lib/supabase/mappers";
 
 export type LiveConnectionState = "connecting" | "live" | "offline";
@@ -39,6 +42,7 @@ export function useCrmRealtime() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [reminders, setReminders] = useState<FollowUpReminder[]>([]);
   const [activities, setActivities] = useState<LeadActivity[]>([]);
+  const [webhookEvents, setWebhookEvents] = useState<WebhookEvent[]>([]);
 
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
@@ -103,6 +107,16 @@ export function useCrmRealtime() {
       if (activitiesRes.data) {
         setActivities((activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity));
       }
+      if (profileRow.role === "Admin") {
+        const { data: eventsData } = await supabase
+          .from("webhook_events")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(50);
+        if (eventsData) {
+          setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
+        }
+      }
     } finally {
       setLoadingData(false);
     }
@@ -129,6 +143,7 @@ export function useCrmRealtime() {
         setLeads([]);
         setReminders([]);
         setActivities([]);
+        setWebhookEvents([]);
         setLiveStatus("offline");
         setAuthReady(true);
         return;
@@ -483,6 +498,90 @@ export function useCrmRealtime() {
     });
   };
 
+  const importLeads = async (importedLeads: Lead[]) => {
+    if (importedLeads.length === 0) return;
+    const supabase = getSupabaseBrowserClient();
+    const dbRows = importedLeads.map(mapLeadToDb);
+    const { error } = await supabase.from("leads").insert(dbRows);
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    setLeads((prev) => [...importedLeads, ...prev]);
+
+    const actor = currentUserRef.current;
+    const activityRows = importedLeads.map((lead) => ({
+      lead_id: lead.id,
+      actor_id: actor?.id ?? null,
+      actor_name: actor?.name ?? "Admin",
+      action_type: "imported",
+      summary: `Imported from Google Sheets / CSV (${lead.source})`,
+    }));
+    await supabase.from("lead_activities").insert(activityRows);
+
+    toast.success("Leads imported", {
+      description: `${importedLeads.length} real leads added and synced.`,
+    });
+  };
+
+  const deleteLead = async (leadId: string) => {
+    const target = leads.find((l) => l.id === leadId);
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("leads").delete().eq("id", leadId);
+    if (error) {
+      toast.error("Could not delete lead", { description: error.message });
+      return;
+    }
+    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    setReminders((prev) => prev.filter((r) => r.leadId !== leadId));
+    if (target) {
+      toast.success("Lead deleted", {
+        description: `${target.name} was removed from the database.`,
+      });
+    }
+  };
+
+  const createReminder = async (reminder: FollowUpReminder) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("reminders").insert({
+      id: reminder.id,
+      assigned_to:
+        !reminder.assignedTo || reminder.assignedTo === "unassigned"
+          ? null
+          : reminder.assignedTo,
+      lead_id: reminder.leadId,
+      lead_name: reminder.leadName,
+      phone: reminder.phone,
+      project: reminder.project,
+      source: reminder.source,
+      type: reminder.type,
+      title: reminder.title,
+      due_label: reminder.dueLabel,
+      time: reminder.time,
+      urgent: Boolean(reminder.urgent),
+      completed: Boolean(reminder.completed),
+    });
+    if (error) {
+      toast.error("Could not save follow-up reminder", {
+        description: error.message,
+      });
+      return;
+    }
+    setReminders((prev) => [reminder, ...prev]);
+  };
+
+  const refreshWebhookEvents = async () => {
+    const supabase = getSupabaseBrowserClient();
+    const { data } = await supabase
+      .from("webhook_events")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (data) {
+      setWebhookEvents((data as DbWebhookEventRow[]).map(mapDbWebhookEvent));
+    }
+  };
+
   const toggleReminder = async (reminderId: string) => {
     const target = reminders.find((r) => r.id === reminderId);
     if (!target) return;
@@ -630,13 +729,18 @@ export function useCrmRealtime() {
     leads,
     reminders,
     activities,
+    webhookEvents,
     signIn,
     signOut,
     saveLead,
     changeStage,
     assignRep,
     createLead,
+    importLeads,
+    deleteLead,
+    createReminder,
     toggleReminder,
+    refreshWebhookEvents,
     uploadProjectAsset,
     addProject,
     updateProject,

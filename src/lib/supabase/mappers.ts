@@ -12,6 +12,7 @@ import type {
   QualificationStatus,
   SalesRep,
   SiteVisitInfo,
+  WebhookEvent,
 } from "@/data/crm-data";
 
 export interface DbProfileRow {
@@ -68,6 +69,19 @@ export interface DbLeadRow {
   site_visit: SiteVisitInfo | null;
   notes: string;
   avatar_color: Lead["avatarColor"];
+  created_at?: string;
+}
+
+export interface DbWebhookEventRow {
+  id: string;
+  source: string;
+  lead_name: string;
+  phone: string;
+  project: string;
+  status: WebhookEvent["status"];
+  lead_id: string | null;
+  message: string;
+  created_at: string;
 }
 
 export interface DbReminderRow {
@@ -191,6 +205,7 @@ export function mapDbLead(row: DbLeadRow): Lead {
     siteVisit: row.site_visit ?? { status: "None" },
     notes: row.notes,
     avatarColor: row.avatar_color ?? "blue",
+    createdAt: row.created_at,
   };
 }
 
@@ -248,6 +263,20 @@ export function mapDbActivity(row: DbLeadActivityRow): LeadActivity {
     actorName: row.actor_name,
     actionType: row.action_type,
     summary: row.summary,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapDbWebhookEvent(row: DbWebhookEventRow): WebhookEvent {
+  return {
+    id: row.id,
+    source: row.source,
+    leadName: row.lead_name,
+    phone: row.phone,
+    project: row.project,
+    status: row.status,
+    leadId: row.lead_id ?? undefined,
+    message: row.message,
     createdAt: row.created_at,
   };
 }

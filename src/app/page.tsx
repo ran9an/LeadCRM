@@ -8,10 +8,12 @@ import {
   RiFilter3Line,
   RiHomeLine,
   RiKanbanView2,
+  RiLinksLine,
   RiMapPinLine,
   RiMenuLine,
   RiPhoneLine,
   RiTeamLine,
+  RiUpload2Line,
   RiUserSearchLine,
   RiWalkLine,
 } from "@remixicon/react";
@@ -26,7 +28,9 @@ import { Drawer } from "@/components/base/drawer/drawer";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
 import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
+import { LeadImportModal } from "@/components/crm/lead-import-modal";
 import { LeadSearchBar } from "@/components/crm/lead-search-bar";
+import { LeadSourcesPanel } from "@/components/crm/lead-sources-panel";
 import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
 import { PipelineBoardView } from "@/components/crm/pipeline-board-view";
@@ -35,14 +39,20 @@ import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
 import {
-  QUALIFIED_LEADS_TREND_DATA,
-  SITE_VISITS_TREND_DATA,
+  buildMonthlyTrends,
   type Lead,
   type LeadStage,
 } from "@/data/crm-data";
 import { useCrmRealtime } from "@/hooks/use-crm-realtime";
 
-type CrmSection = "overview" | "leads" | "pipeline" | "projects" | "reps" | "activities";
+type CrmSection =
+  | "overview"
+  | "leads"
+  | "pipeline"
+  | "projects"
+  | "reps"
+  | "sources"
+  | "activities";
 
 export default function SalesRepCrmPage() {
   const {
@@ -54,13 +64,18 @@ export default function SalesRepCrmPage() {
     leads,
     reminders,
     activities,
+    webhookEvents,
     signIn,
     signOut,
     saveLead,
     changeStage,
     assignRep,
     createLead,
+    importLeads,
+    deleteLead,
+    createReminder,
     toggleReminder,
+    refreshWebhookEvents,
     uploadProjectAsset,
     addProject,
     updateProject,
@@ -75,14 +90,30 @@ export default function SalesRepCrmPage() {
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [currentYear, setCurrentYear] = useState(2026);
 
   const isAdmin = currentUser?.role === "Admin";
 
   useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
+
+  useEffect(() => {
     const syncFromHash = () => {
       const hash = window.location.hash.replace("#", "") as CrmSection;
-      if (["overview", "leads", "pipeline", "projects", "reps", "activities"].includes(hash)) {
+      if (
+        [
+          "overview",
+          "leads",
+          "pipeline",
+          "projects",
+          "reps",
+          "sources",
+          "activities",
+        ].includes(hash)
+      ) {
         setActiveSection(hash);
       }
     };
@@ -123,6 +154,11 @@ export default function SalesRepCrmPage() {
     [visibleReminders],
   );
 
+  const { siteVisitsTrend, qualifiedLeadsTrend } = useMemo(
+    () => buildMonthlyTrends(visibleLeads, currentYear),
+    [visibleLeads, currentYear],
+  );
+
   const navItems: DashboardNavItem[] = useMemo(() => {
     const base: DashboardNavItem[] = [
       { key: "overview", label: "Overview", icon: RiHomeLine, href: "#overview" },
@@ -143,13 +179,21 @@ export default function SalesRepCrmPage() {
       },
     ];
     if (isAdmin) {
-      base.push({
-        key: "reps",
-        label: "Sales Reps",
-        icon: RiTeamLine,
-        href: "#reps",
-        badge: salesReps.length,
-      });
+      base.push(
+        {
+          key: "reps",
+          label: "Sales Reps",
+          icon: RiTeamLine,
+          href: "#reps",
+          badge: salesReps.length,
+        },
+        {
+          key: "sources",
+          label: "Lead Sources",
+          icon: RiLinksLine,
+          href: "#sources",
+        },
+      );
     }
     base.push({
       key: "activities",
@@ -163,30 +207,34 @@ export default function SalesRepCrmPage() {
 
   const kpiStats: Stat[] = useMemo(() => {
     const activeLeads = visibleLeads.filter((l) => l.stage !== "Not Interested");
+    const newLeadsCount = visibleLeads.filter((l) => l.stage === "New").length;
     const visitsScheduled = visibleLeads.filter(
       (l) => l.siteVisit.status === "Scheduled" || l.siteVisit.status === "Rescheduled",
     ).length;
-    const visitsDone = visibleLeads.filter((l) => l.siteVisit.status === "Completed").length;
+    const visitsDone = visibleLeads.filter(
+      (l) => l.siteVisit.status === "Completed" || l.stage === "Visit Done",
+    ).length;
+    const bookedCount = visibleLeads.filter((l) => l.stage === "Booked").length;
 
     return [
       {
         icon: RiUserSearchLine,
         label: isAdmin ? "Total Pipeline Leads" : "My Assigned Leads",
         value: String(activeLeads.length),
-        delta: "14%",
-        deltaColor: "lime",
+        delta: `${newLeadsCount} new`,
+        deltaColor: newLeadsCount > 0 ? "lime" : "neutral",
         tone: "blue",
         caption: isAdmin ? `Across ${salesReps.length} reps` : "Active in your pipeline",
         hint: isAdmin
           ? "Total active leads across all sales representatives and unassigned queue."
-          : "Total active leads assigned specifically to you across Meta, Google, Housing.com, Magicbricks, and Website.",
+          : "Total active leads assigned specifically to you.",
       },
       {
         icon: RiPhoneLine,
         label: "Follow-ups Due",
         value: String(dueCount),
-        delta: dueCount > 3 ? "Urgent" : "On track",
-        deltaColor: dueCount > 3 ? "rose" : "lime",
+        delta: dueCount > 0 ? "Action due" : "On track",
+        deltaColor: dueCount > 0 ? "rose" : "lime",
         tone: "orange",
         caption: "Today & overdue",
         hint: "Calls, callbacks, and WhatsApp follow-ups due today or overdue.",
@@ -195,10 +243,10 @@ export default function SalesRepCrmPage() {
         icon: RiMapPinLine,
         label: "Site Visits Scheduled",
         value: String(visitsScheduled),
-        delta: "25%",
-        deltaColor: "lime",
+        delta: visitsScheduled > 0 ? "Upcoming" : "None yet",
+        deltaColor: visitsScheduled > 0 ? "lime" : "neutral",
         tone: "purple",
-        caption: "This week",
+        caption: "Confirmed visits",
         hint: isAdmin
           ? "Upcoming prospect site visits across all reps."
           : "Upcoming prospect site visits confirmed for your assigned leads.",
@@ -207,10 +255,10 @@ export default function SalesRepCrmPage() {
         icon: RiWalkLine,
         label: "Site Visits Done",
         value: String(visitsDone),
-        delta: "18%",
-        deltaColor: "lime",
+        delta: `${bookedCount} booked`,
+        deltaColor: bookedCount > 0 ? "lime" : "neutral",
         tone: "emerald",
-        caption: "Completed",
+        caption: "Completed visits",
         hint: isAdmin
           ? "Prospects who completed a physical site visit across all projects."
           : "Assigned prospects who completed a physical site visit.",
@@ -226,6 +274,14 @@ export default function SalesRepCrmPage() {
   const handleOpenLeadById = (leadId: string) => {
     const found = visibleLeads.find((l) => l.id === leadId);
     if (found) handleOpenLead(found);
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+    setActiveSection("overview");
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", "#overview");
+    }
   };
 
   const handleRemoveRep = async (repId: string) => {
@@ -247,6 +303,9 @@ export default function SalesRepCrmPage() {
           setStageFilter("All");
           setRepFilter("All");
           setActiveSection("overview");
+          if (typeof window !== "undefined") {
+            window.history.replaceState(null, "", "#overview");
+          }
         }}
       />
     );
@@ -260,7 +319,7 @@ export default function SalesRepCrmPage() {
           items={navItems}
           selected={activeSection}
           rep={currentUser}
-          onSignOut={signOut}
+          onSignOut={handleSignOut}
         />
       </div>
 
@@ -280,7 +339,7 @@ export default function SalesRepCrmPage() {
               items={navItems}
               selected={activeSection}
               rep={currentUser}
-              onSignOut={signOut}
+              onSignOut={handleSignOut}
             />
           </div>
         )}
@@ -328,6 +387,16 @@ export default function SalesRepCrmPage() {
                 Stage: {stageFilter} ×
               </Button>
             )}
+            {isAdmin && (
+              <Button
+                variant="secondary"
+                size="small"
+                leadingIcon={RiUpload2Line}
+                onClick={() => setImportOpen(true)}
+              >
+                Import Sheet / CSV
+              </Button>
+            )}
             <Button
               variant="primary"
               size="small"
@@ -366,11 +435,11 @@ export default function SalesRepCrmPage() {
               <RevenueChartCard
                 title="Site Visits Completed"
                 prefix=""
-                data={SITE_VISITS_TREND_DATA}
+                data={siteVisitsTrend}
               />
               <OrdersChartCard
                 title="Qualified Leads"
-                data={QUALIFIED_LEADS_TREND_DATA}
+                data={qualifiedLeadsTrend}
               />
             </div>
 
@@ -454,6 +523,13 @@ export default function SalesRepCrmPage() {
           />
         )}
 
+        {activeSection === "sources" && isAdmin && (
+          <LeadSourcesPanel
+            events={webhookEvents}
+            onRefresh={refreshWebhookEvents}
+          />
+        )}
+
         {activeSection === "activities" && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <ActivityFeedCard
@@ -479,6 +555,8 @@ export default function SalesRepCrmPage() {
         isOpen={drawerOpen}
         onOpenChange={setDrawerOpen}
         onSave={saveLead}
+        onCreateReminder={createReminder}
+        onDelete={isAdmin ? deleteLead : undefined}
         salesReps={isAdmin ? salesReps : undefined}
         projectNames={projectNames}
         activities={selectedLeadActivities}
@@ -489,10 +567,22 @@ export default function SalesRepCrmPage() {
         isOpen={newLeadOpen}
         onOpenChange={setNewLeadOpen}
         onCreate={createLead}
-        assignedToId={isAdmin ? salesReps[0]?.id ?? "unassigned" : currentUser.id}
+        assignedToId={isAdmin ? "unassigned" : currentUser.id}
         salesReps={isAdmin ? salesReps : undefined}
         projectNames={projectNames}
       />
+
+      {/* Google Sheets / CSV Bulk Import Modal (Admin Only) */}
+      {isAdmin && (
+        <LeadImportModal
+          isOpen={importOpen}
+          onOpenChange={setImportOpen}
+          existingLeads={leads}
+          salesReps={salesReps}
+          projectNames={projectNames}
+          onImport={importLeads}
+        />
+      )}
     </div>
   );
 }

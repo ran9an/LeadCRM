@@ -1,20 +1,25 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { normalizePhoneDigits } from "@/data/crm-data";
 
 interface IncomingLeadPayload {
   name?: string;
+  full_name?: string;
+  lead_name?: string;
   phone?: string;
+  phone_number?: string;
+  mobile?: string;
   email?: string;
+  email_id?: string;
   city?: string;
+  location?: string;
   source?: string;
   project?: string;
   plotSize?: string;
+  plot_size?: string;
   notes?: string;
+  message?: string;
   autoAssign?: boolean;
-}
-
-function normalizeLast10Digits(phone: string): string {
-  return phone.replace(/\D/g, "").slice(-10);
 }
 
 export async function POST(request: Request) {
@@ -45,22 +50,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const name = body.name?.trim();
-  const phone = body.phone?.trim();
+  const url = new URL(request.url);
+  const name = (body.name || body.full_name || body.lead_name || "").trim();
+  const phone = (body.phone || body.phone_number || body.mobile || "").trim();
+  const source =
+    (body.source || url.searchParams.get("source") || "Website").trim();
+  const project =
+    (body.project || url.searchParams.get("project") || "Aloka Green County").trim();
+
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   if (!name || !phone) {
+    await supabase.from("webhook_events").insert({
+      source,
+      lead_name: name,
+      phone,
+      project,
+      status: "error",
+      message: "Missing required name or phone.",
+    });
     return NextResponse.json(
       { error: "Both 'name' and 'phone' are required." },
       { status: 400 },
     );
   }
 
-  const supabase = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  const normalizedPhone = normalizeLast10Digits(phone);
-  const source = body.source?.trim() || "Website";
-  const project = body.project?.trim() || "Aloka Green County";
+  const normalizedPhone = normalizePhoneDigits(phone);
 
   // Deduplicate by normalized 10-digit phone number
   if (normalizedPhone.length >= 10) {
@@ -72,16 +89,27 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (existing) {
+      const noteDetail = (body.notes || body.message || "").trim();
       await supabase.from("lead_activities").insert({
         lead_id: existing.id,
         actor_name: source,
         action_type: "repeat_inquiry",
-        summary: `Repeat inquiry from ${source} for ${project}${body.notes ? `: ${body.notes}` : ""}`,
+        summary: `Repeat inquiry from ${source} for ${project}${noteDetail ? `: ${noteDetail}` : ""}`,
       });
       await supabase
         .from("leads")
         .update({ updated_at: new Date().toISOString() })
         .eq("id", existing.id);
+
+      await supabase.from("webhook_events").insert({
+        source,
+        lead_name: name,
+        phone,
+        project,
+        status: "deduplicated",
+        lead_id: existing.id,
+        message: `Merged repeat inquiry into existing lead ${existing.id}.`,
+      });
 
       return NextResponse.json({
         status: "deduplicated",
@@ -90,8 +118,9 @@ export async function POST(request: Request) {
     }
   }
 
+  // Default to Unassigned queue until leave-aware auto-assignment is configured
   let assignedTo: string | null = null;
-  if (body.autoAssign !== false) {
+  if (body.autoAssign === true) {
     const { data: reps } = await supabase
       .from("profiles")
       .select("id, assigned_projects")
@@ -110,17 +139,22 @@ export async function POST(request: Request) {
   }
 
   const leadId = `LD-${Math.floor(3000 + Math.random() * 6999)}`;
+  const email = (body.email || body.email_id || "").trim();
+  const city = (body.city || body.location || "").trim();
+  const plotSize = (body.plotSize || body.plot_size || "30×40 (1200 sq.ft)").trim();
+  const notes = (body.notes || body.message || "").trim();
+
   const { error: insertError } = await supabase.from("leads").insert({
     id: leadId,
     name,
     phone,
-    email: body.email?.trim() || "",
-    city: body.city?.trim() || "",
+    email,
+    city,
     source,
     stage: "New",
     qualification: "Pending",
     project,
-    plot_size: body.plotSize?.trim() || "30×40 (1200 sq.ft)",
+    plot_size: plotSize,
     assigned_to: assignedTo,
     assigned_by: assignedTo ? "Auto-Assigned" : "Webhook Queue",
     assigned_at: "Just now",
@@ -129,11 +163,19 @@ export async function POST(request: Request) {
     next_follow_up: "Call within 15 mins",
     follow_up_urgency: "Due Today",
     site_visit: { status: "None" },
-    notes: body.notes?.trim() || `Captured automatically from ${source}.`,
+    notes: notes || `Captured live from ${source}.`,
     avatar_color: "blue",
   });
 
   if (insertError) {
+    await supabase.from("webhook_events").insert({
+      source,
+      lead_name: name,
+      phone,
+      project,
+      status: "error",
+      message: insertError.message,
+    });
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
@@ -141,7 +183,17 @@ export async function POST(request: Request) {
     lead_id: leadId,
     actor_name: source,
     action_type: "created",
-    summary: `Lead ingested from ${source} (${project})`,
+    summary: `Lead ingested live from ${source} (${project})`,
+  });
+
+  await supabase.from("webhook_events").insert({
+    source,
+    lead_name: name,
+    phone,
+    project,
+    status: "created",
+    lead_id: leadId,
+    message: `Created ${leadId} in ${assignedTo ? "assigned" : "Unassigned"} queue.`,
   });
 
   return NextResponse.json({ status: "created", leadId }, { status: 201 });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   RiCalendarLine,
+  RiDeleteBinLine,
   RiHistoryLine,
   RiMailLine,
   RiMapPinLine,
@@ -30,6 +31,7 @@ import {
   SOURCE_CONFIG,
   STAGE_CONFIG,
   type CallDisposition,
+  type FollowUpReminder,
   type Lead,
   type LeadActivity,
   type LeadStage,
@@ -89,6 +91,8 @@ export function LeadDetailDrawer({
   isOpen,
   onOpenChange,
   onSave,
+  onCreateReminder,
+  onDelete,
   salesReps,
   projectNames = DEFAULT_PROJECT_NAMES,
   activities = [],
@@ -97,6 +101,8 @@ export function LeadDetailDrawer({
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (updated: Lead) => void;
+  onCreateReminder?: (reminder: FollowUpReminder) => Promise<void> | void;
+  onDelete?: (leadId: string) => Promise<void> | void;
   salesReps?: SalesRep[];
   projectNames?: PlotProject[];
   activities?: LeadActivity[];
@@ -111,6 +117,10 @@ export function LeadDetailDrawer({
   const [visitTime, setVisitTime] = useState("");
   const [pickupRequired, setPickupRequired] = useState(false);
   const [nextFollowUp, setNextFollowUp] = useState("");
+  const [addReminder, setAddReminder] = useState(false);
+  const [reminderType, setReminderType] = useState<FollowUpReminder["type"]>("call");
+  const [reminderDue, setReminderDue] = useState<FollowUpReminder["dueLabel"]>("Today");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [assignedTo, setAssignedTo] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -126,6 +136,10 @@ export function LeadDetailDrawer({
       setVisitTime(lead.siteVisit.time ?? "");
       setPickupRequired(Boolean(lead.siteVisit.pickupRequired));
       setNextFollowUp(lead.nextFollowUp);
+      setAddReminder(false);
+      setReminderType("call");
+      setReminderDue("Today");
+      setConfirmDelete(false);
       setAssignedTo(lead.assignedTo);
       setNotes(lead.notes);
     }
@@ -394,6 +408,44 @@ export function LeadDetailDrawer({
                 value={nextFollowUp}
                 onChange={setNextFollowUp}
               />
+
+              {onCreateReminder && (
+                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3">
+                  <Switch isSelected={addReminder} onChange={setAddReminder}>
+                    Add to Follow-ups checklist
+                  </Switch>
+                  {addReminder && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Select
+                        label="Reminder Type"
+                        size="sm"
+                        selectedKey={reminderType}
+                        onSelectionChange={(k) => {
+                          if (k) setReminderType(String(k) as FollowUpReminder["type"]);
+                        }}
+                      >
+                        <SelectItem key="call" id="call">Call</SelectItem>
+                        <SelectItem key="callback" id="callback">Callback</SelectItem>
+                        <SelectItem key="site-visit" id="site-visit">Site Visit</SelectItem>
+                        <SelectItem key="whatsapp" id="whatsapp">WhatsApp</SelectItem>
+                      </Select>
+                      <Select
+                        label="Due"
+                        size="sm"
+                        selectedKey={reminderDue}
+                        onSelectionChange={(k) => {
+                          if (k) setReminderDue(String(k) as FollowUpReminder["dueLabel"]);
+                        }}
+                      >
+                        <SelectItem key="Today" id="Today">Today</SelectItem>
+                        <SelectItem key="Tomorrow" id="Tomorrow">Tomorrow</SelectItem>
+                        <SelectItem key="Upcoming" id="Upcoming">Upcoming</SelectItem>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <Textarea
                 label="Call / Site Visit Notes (Visible to Admin)"
                 placeholder="Record plot preference, facing, family feedback, or callback reason..."
@@ -435,43 +487,84 @@ export function LeadDetailDrawer({
               </>
             )}
           </DrawerBody>
-          <DrawerFooter>
-            <Button variant="secondary" onClick={close}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                onSave({
-                  ...lead,
-                  stage,
-                  qualification,
-                  lastCallOutcome: callOutcome,
-                  project,
-                  plotSize,
-                  assignedTo: salesReps ? assignedTo || "unassigned" : lead.assignedTo,
-                  nextFollowUp: nextFollowUp.trim() || "Updated",
-                  followUpUrgency:
-                    stage === "Booked" || stage === "Not Interested"
-                      ? "None"
-                      : lead.followUpUrgency === "None"
-                        ? "Upcoming"
-                        : lead.followUpUrgency,
-                  lastContact: "Just now",
-                  siteVisit: {
-                    status: visitStatus,
-                    date: visitDate || undefined,
-                    time: visitTime || undefined,
+          <DrawerFooter className="flex w-full items-center justify-between gap-2">
+            <div>
+              {onDelete && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiDeleteBinLine}
+                  onClick={async () => {
+                    if (!confirmDelete) {
+                      setConfirmDelete(true);
+                      return;
+                    }
+                    await onDelete(lead.id);
+                    close();
+                  }}
+                >
+                  {confirmDelete ? "Confirm Delete" : "Delete Lead"}
+                </Button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={async () => {
+                  const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
+                  onSave({
+                    ...lead,
+                    stage,
+                    qualification,
+                    lastCallOutcome: callOutcome,
                     project,
-                    pickupRequired,
-                  },
-                  notes,
-                });
-                close();
-              }}
-            >
-              Save &amp; Update Admin
-            </Button>
+                    plotSize,
+                    assignedTo: targetRep,
+                    nextFollowUp: nextFollowUp.trim() || "Updated",
+                    followUpUrgency:
+                      stage === "Booked" || stage === "Not Interested"
+                        ? "None"
+                        : reminderDue === "Today" && addReminder
+                          ? "Due Today"
+                          : lead.followUpUrgency === "None"
+                            ? "Upcoming"
+                            : lead.followUpUrgency,
+                    lastContact: "Just now",
+                    siteVisit: {
+                      status: visitStatus,
+                      date: visitDate || undefined,
+                      time: visitTime || undefined,
+                      project,
+                      pickupRequired,
+                    },
+                    notes,
+                  });
+                  if (addReminder && onCreateReminder) {
+                    await onCreateReminder({
+                      id: `REM-${Date.now()}`,
+                      assignedTo: targetRep,
+                      leadId: lead.id,
+                      leadName: lead.name,
+                      phone: lead.phone,
+                      project,
+                      source: lead.source,
+                      type: reminderType,
+                      title: `${nextFollowUp.trim() || `${reminderType} follow-up`} — ${lead.name}`,
+                      dueLabel: reminderDue,
+                      time: nextFollowUp.trim() || reminderDue,
+                      urgent: reminderDue === "Today",
+                      completed: false,
+                    });
+                  }
+                  close();
+                }}
+              >
+                Save &amp; Update Admin
+              </Button>
+            </div>
           </DrawerFooter>
         </>
       )}
