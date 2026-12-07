@@ -120,13 +120,15 @@ export function AdminRepsPanel({
 
   const activeRepsCount = salesReps.filter((r) => r.isActive).length;
   const inactiveRepsCount = salesReps.filter((r) => !r.isActive).length;
+  const effectiveStatusFilter: StatusFilter =
+    statusFilter === "inactive" && inactiveRepsCount === 0 ? "all" : statusFilter;
   const unassignedCount = leads.filter(
     (l) => !salesReps.some((r) => r.id === l.assignedTo && r.isActive),
   ).length;
 
   const displayedReps = salesReps.filter((rep) => {
-    if (statusFilter === "active") return rep.isActive;
-    if (statusFilter === "inactive") return !rep.isActive;
+    if (effectiveStatusFilter === "active") return rep.isActive;
+    if (effectiveStatusFilter === "inactive") return !rep.isActive;
     return true;
   });
 
@@ -301,7 +303,7 @@ export function AdminRepsPanel({
           {inactiveRepsCount > 0 && (
             <SegmentedControl
               aria-label="Filter sales reps by status"
-              selectedKeys={[statusFilter]}
+              selectedKeys={[effectiveStatusFilter]}
               onSelectionChange={(keys) => {
                 const first = Array.from(keys)[0];
                 if (first) setStatusFilter(String(first) as StatusFilter);
