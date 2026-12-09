@@ -316,3 +316,135 @@ export const VISIT_STATUS_CONFIG: Record<SiteVisitStatus, ChipColor> = {
   Rescheduled: "yellow",
   "No Show": "rose",
 };
+
+export type LeadDatePreset =
+  | "all"
+  | "today"
+  | "yesterday"
+  | "7d"
+  | "30d"
+  | "this_month"
+  | "last_month"
+  | "custom";
+
+export type LeadDateField = "created" | "visit";
+
+export interface DateBounds {
+  startDate: string; // YYYY-MM-DD (inclusive)
+  endDate: string; // YYYY-MM-DD (inclusive)
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+export function dateToKey(dt: Date): string {
+  return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+}
+
+export function toLocalDateKey(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const isoPrefix = /^(\d{4}-\d{2}-\d{2})T/.exec(trimmed);
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return dateToKey(parsed);
+  }
+  return isoPrefix ? isoPrefix[1] : null;
+}
+
+export function getLeadDateKey(lead: Lead, field: LeadDateField = "created"): string | null {
+  if (field === "visit") {
+    return toLocalDateKey(lead.siteVisit?.date);
+  }
+  return toLocalDateKey(lead.createdAt) ?? toLocalDateKey(lead.assignedAt);
+}
+
+export function getLeadDateEpochMs(lead: Lead, field: LeadDateField = "created"): number {
+  const raw =
+    field === "visit"
+      ? lead.siteVisit?.date
+      : lead.createdAt || lead.assignedAt;
+  if (!raw) return 0;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+}
+
+const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+export function formatLeadDateShort(raw?: string): string {
+  const key = toLocalDateKey(raw);
+  if (!key) return raw?.trim() || "—";
+  const [y, m, d] = key.split("-").map(Number);
+  return SHORT_DATE_FMT.format(new Date(y, m - 1, d));
+}
+
+export function resolveDatePresetBounds(
+  preset: LeadDatePreset,
+  customRange: DateBounds | null,
+  referenceDate: Date | null = null,
+): DateBounds | null {
+  if (preset === "all") return null;
+  if (preset === "custom") return customRange;
+  if (!referenceDate) return null;
+
+  const base = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+
+  if (preset === "today") {
+    const key = dateToKey(base);
+    return { startDate: key, endDate: key };
+  }
+  if (preset === "yesterday") {
+    const yest = new Date(base);
+    yest.setDate(yest.getDate() - 1);
+    const key = dateToKey(yest);
+    return { startDate: key, endDate: key };
+  }
+  if (preset === "7d") {
+    const start = new Date(base);
+    start.setDate(start.getDate() - 6);
+    return { startDate: dateToKey(start), endDate: dateToKey(base) };
+  }
+  if (preset === "30d") {
+    const start = new Date(base);
+    start.setDate(start.getDate() - 29);
+    return { startDate: dateToKey(start), endDate: dateToKey(base) };
+  }
+  if (preset === "this_month") {
+    const start = new Date(base.getFullYear(), base.getMonth(), 1);
+    const end = new Date(base.getFullYear(), base.getMonth() + 1, 0);
+    return { startDate: dateToKey(start), endDate: dateToKey(end) };
+  }
+  if (preset === "last_month") {
+    const start = new Date(base.getFullYear(), base.getMonth() - 1, 1);
+    const end = new Date(base.getFullYear(), base.getMonth(), 0);
+    return { startDate: dateToKey(start), endDate: dateToKey(end) };
+  }
+  return null;
+}
+
+export function filterLeadsByDateRange(
+  leads: Lead[],
+  bounds: DateBounds | null,
+  field: LeadDateField = "created",
+): Lead[] {
+  if (!bounds) return leads;
+  const { startDate, endDate } = bounds;
+  return leads.filter((lead) => {
+    const key = getLeadDateKey(lead, field);
+    if (!key) return false;
+    return key >= startDate && key <= endDate;
+  });
+}

@@ -45,6 +45,8 @@ import {
 import { toast } from "@/components/base/toast/toast";
 import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
 import {
+  formatLeadDateShort,
+  getLeadDateEpochMs,
   matchesLeadQuery,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
@@ -266,6 +268,25 @@ export function LeadsTableCard({
             } satisfies ColumnDef<Lead>,
           ]
         : []),
+      {
+        id: "createdAt",
+        accessorFn: (row) => getLeadDateEpochMs(row, "created"),
+        header: "Added",
+        cell: ({ row }) => {
+          const lead = row.original;
+          const formatted = formatLeadDateShort(lead.createdAt || lead.assignedAt);
+          return (
+            <div className="flex flex-col gap-0.5 whitespace-nowrap">
+              <span className="text-caption-1-medium text-text-primary tabular-nums">
+                {formatted}
+              </span>
+              <span className="text-caption-1-regular text-text-tertiary">
+                {lead.assignedBy}
+              </span>
+            </div>
+          );
+        },
+      },
       {
         accessorKey: "nextFollowUp",
         header: "Site Visit / Follow-up",

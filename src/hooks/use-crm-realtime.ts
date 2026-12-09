@@ -43,6 +43,7 @@ export function useCrmRealtime() {
   const [reminders, setReminders] = useState<FollowUpReminder[]>([]);
   const [activities, setActivities] = useState<LeadActivity[]>([]);
   const [webhookEvents, setWebhookEvents] = useState<WebhookEvent[]>([]);
+  const [webhookAutoAssign, setWebhookAutoAssign] = useState(false);
 
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
@@ -123,14 +124,23 @@ export function useCrmRealtime() {
         setActivities((activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity));
       }
       if (profileRow.role === "Admin") {
-        const { data: eventsData } = await supabase
-          .from("webhook_events")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(50);
+        const [{ data: eventsData }, { data: routingSetting }] = await Promise.all([
+          supabase
+            .from("webhook_events")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(50),
+          supabase
+            .from("crm_settings")
+            .select("value")
+            .eq("key", "webhook_routing")
+            .maybeSingle(),
+        ]);
         if (eventsData) {
           setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
         }
+        const settingVal = routingSetting?.value as { autoAssign?: boolean } | null | undefined;
+        setWebhookAutoAssign(settingVal?.autoAssign === true);
       }
     } finally {
       setLoadingData(false);
@@ -862,6 +872,31 @@ export function useCrmRealtime() {
     });
   };
 
+  const toggleWebhookAutoAssign = async (enabled: boolean) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.from("crm_settings").upsert(
+      {
+        key: "webhook_routing",
+        value: { autoAssign: enabled },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) {
+      toast.error("Failed to update auto-assign setting", { description: error.message });
+      throw new Error(error.message);
+    }
+    setWebhookAutoAssign(enabled);
+    toast.success(
+      enabled ? "Webhook auto-assign enabled" : "Unassigned queue enabled",
+      {
+        description: enabled
+          ? "Incoming leads will distribute across active project reps automatically."
+          : "Incoming leads will stay in the Unassigned Queue for manual triage.",
+      },
+    );
+  };
+
   const fetchLeadActivities = useCallback(async (leadId: string) => {
     const supabase = getSupabaseBrowserClient();
     const { data } = await supabase
@@ -896,6 +931,7 @@ export function useCrmRealtime() {
     reminders,
     activities,
     webhookEvents,
+    webhookAutoAssign,
     signIn,
     signOut,
     saveLead,
@@ -907,6 +943,7 @@ export function useCrmRealtime() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    toggleWebhookAutoAssign,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,

@@ -28,6 +28,7 @@ import { Drawer } from "@/components/base/drawer/drawer";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
 import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
+import { LeadDateFilterBar } from "@/components/crm/date-filter-bar";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
 import { LeadImportModal } from "@/components/crm/lead-import-modal";
 import { LeadSearchBar } from "@/components/crm/lead-search-bar";
@@ -42,7 +43,12 @@ import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
 import {
   buildMonthlyTrends,
+  filterLeadsByDateRange,
+  resolveDatePresetBounds,
+  type DateBounds,
   type Lead,
+  type LeadDateField,
+  type LeadDatePreset,
   type LeadStage,
 } from "@/data/crm-data";
 import { useCrmRealtime } from "@/hooks/use-crm-realtime";
@@ -99,6 +105,7 @@ export default function SalesRepCrmPage() {
     reminders,
     activities,
     webhookEvents,
+    webhookAutoAssign,
     signIn,
     signOut,
     saveLead,
@@ -110,6 +117,7 @@ export default function SalesRepCrmPage() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    toggleWebhookAutoAssign,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,
@@ -128,6 +136,9 @@ export default function SalesRepCrmPage() {
   const [activeSection, setActiveSection] = useState<CrmSection>("overview");
   const [stageFilter, setStageFilter] = useState<"All" | LeadStage>("All");
   const [repFilter, setRepFilter] = useState<string>("All");
+  const [datePreset, setDatePreset] = useState<LeadDatePreset>("all");
+  const [customDateRange, setCustomDateRange] = useState<DateBounds | null>(null);
+  const [dateField, setDateField] = useState<LeadDateField>("created");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
@@ -136,17 +147,24 @@ export default function SalesRepCrmPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [urlHydrated, setUrlHydrated] = useState(false);
   const [currentYear, setCurrentYear] = useState(2026);
+  const [todayDate, setTodayDate] = useState<Date | null>(null);
 
   const isAdmin = currentUser?.role === "Admin";
 
   useEffect(() => {
-    setCurrentYear(new Date().getFullYear());
+    const now = new Date();
+    setCurrentYear(now.getFullYear());
+    setTodayDate(now);
   }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlStage = params.get("stage");
     const urlRep = params.get("rep");
+    const urlPreset = params.get("preset");
+    const urlFrom = params.get("from");
+    const urlTo = params.get("to");
+    const urlDateField = params.get("dateField");
     if (
       urlStage &&
       [
@@ -163,6 +181,33 @@ export default function SalesRepCrmPage() {
     }
     if (urlRep) {
       setRepFilter(urlRep);
+    }
+    if (
+      urlPreset &&
+      [
+        "all",
+        "today",
+        "yesterday",
+        "7d",
+        "30d",
+        "this_month",
+        "last_month",
+        "custom",
+      ].includes(urlPreset)
+    ) {
+      setDatePreset(urlPreset as LeadDatePreset);
+    }
+    if (
+      urlFrom &&
+      urlTo &&
+      /^\d{4}-\d{2}-\d{2}$/.test(urlFrom) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(urlTo)
+    ) {
+      setCustomDateRange({ startDate: urlFrom, endDate: urlTo });
+      if (!urlPreset) setDatePreset("custom");
+    }
+    if (urlDateField === "visit" || urlDateField === "created") {
+      setDateField(urlDateField);
     }
     setUrlHydrated(true);
 
@@ -200,9 +245,26 @@ export default function SalesRepCrmPage() {
     } else {
       url.searchParams.set("rep", repFilter);
     }
+    if (datePreset === "all") {
+      url.searchParams.delete("preset");
+    } else {
+      url.searchParams.set("preset", datePreset);
+    }
+    if (datePreset === "custom" && customDateRange) {
+      url.searchParams.set("from", customDateRange.startDate);
+      url.searchParams.set("to", customDateRange.endDate);
+    } else {
+      url.searchParams.delete("from");
+      url.searchParams.delete("to");
+    }
+    if (dateField === "created") {
+      url.searchParams.delete("dateField");
+    } else {
+      url.searchParams.set("dateField", dateField);
+    }
     url.hash = activeSection;
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [activeSection, repFilter, stageFilter, urlHydrated]);
+  }, [activeSection, customDateRange, dateField, datePreset, repFilter, stageFilter, urlHydrated]);
 
   const activeSalesReps = useMemo(
     () => salesReps.filter((r) => r.isActive),
@@ -215,6 +277,22 @@ export default function SalesRepCrmPage() {
       ? leads
       : leads.filter((l) => l.assignedTo === currentUser.id);
   }, [leads, currentUser]);
+
+  const resolvedDateBounds = useMemo(
+    () => resolveDatePresetBounds(datePreset, customDateRange, todayDate),
+    [datePreset, customDateRange, todayDate],
+  );
+
+  const dateScopedLeads = useMemo(
+    () => filterLeadsByDateRange(visibleLeads, resolvedDateBounds, dateField),
+    [visibleLeads, resolvedDateBounds, dateField],
+  );
+
+  const resetDateFilter = () => {
+    setDatePreset("all");
+    setCustomDateRange(null);
+    setDateField("created");
+  };
 
   const visibleReminders = useMemo(() => {
     if (!currentUser) return [];
@@ -293,15 +371,15 @@ export default function SalesRepCrmPage() {
   }, [isAdmin, visibleLeads.length, projects.length, salesReps.length, dueCount]);
 
   const kpiStats: Stat[] = useMemo(() => {
-    const activeLeads = visibleLeads.filter((l) => l.stage !== "Not Interested");
-    const newLeadsCount = visibleLeads.filter((l) => l.stage === "New").length;
-    const visitsScheduled = visibleLeads.filter(
+    const activeLeads = dateScopedLeads.filter((l) => l.stage !== "Not Interested");
+    const newLeadsCount = dateScopedLeads.filter((l) => l.stage === "New").length;
+    const visitsScheduled = dateScopedLeads.filter(
       (l) => l.siteVisit.status === "Scheduled" || l.siteVisit.status === "Rescheduled",
     ).length;
-    const visitsDone = visibleLeads.filter(
+    const visitsDone = dateScopedLeads.filter(
       (l) => l.siteVisit.status === "Completed" || l.stage === "Visit Done",
     ).length;
-    const bookedCount = visibleLeads.filter((l) => l.stage === "Booked").length;
+    const bookedCount = dateScopedLeads.filter((l) => l.stage === "Booked").length;
 
     return [
       {
@@ -373,7 +451,7 @@ export default function SalesRepCrmPage() {
         },
       },
     ];
-  }, [visibleLeads, dueCount, isAdmin, activeSalesReps.length]);
+  }, [dateScopedLeads, dueCount, isAdmin, activeSalesReps.length]);
 
   const handleOpenLead = (lead: Lead) => {
     setSelectedLeadId(lead.id);
@@ -583,11 +661,25 @@ export default function SalesRepCrmPage() {
           </div>
         ) : (
           <>
-            {/* KPI Row — shown only where leads are in focus */}
+            {/* Date Filter & KPI Row — shown only where leads are in focus */}
             {(activeSection === "overview" ||
               activeSection === "leads" ||
               activeSection === "pipeline") && (
-              <StatCards variant="footer" stats={kpiStats} />
+              <>
+                <LeadDateFilterBar
+                  preset={datePreset}
+                  customRange={customDateRange}
+                  resolvedBounds={resolvedDateBounds}
+                  dateField={dateField}
+                  filteredCount={dateScopedLeads.length}
+                  totalCount={visibleLeads.length}
+                  onPresetChange={setDatePreset}
+                  onCustomRangeChange={setCustomDateRange}
+                  onDateFieldChange={setDateField}
+                  onReset={resetDateFilter}
+                />
+                <StatCards variant="footer" stats={kpiStats} />
+              </>
             )}
 
             {/* Section-specific views */}
@@ -597,7 +689,7 @@ export default function SalesRepCrmPage() {
                   <AdminRepsPanel
                     compact
                     salesReps={salesReps}
-                    leads={leads}
+                    leads={dateScopedLeads}
                     reminders={reminders}
                     projectNames={projectNames}
                     onAddRep={addSalesRep}
@@ -627,7 +719,7 @@ export default function SalesRepCrmPage() {
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   <PipelineSummaryCard
-                    leads={visibleLeads}
+                    leads={dateScopedLeads}
                     onSelectStage={(stage) => {
                       setStageFilter(stage);
                       requestAnimationFrame(() => {
@@ -646,7 +738,7 @@ export default function SalesRepCrmPage() {
 
                 <div id="overview-leads-table">
                   <LeadsTableCard
-                    leads={visibleLeads}
+                    leads={dateScopedLeads}
                     stageFilter={stageFilter}
                     onStageFilterChange={setStageFilter}
                     onSelectLead={handleOpenLead}
@@ -663,7 +755,7 @@ export default function SalesRepCrmPage() {
 
         {activeSection === "leads" && (
           <LeadsTableCard
-            leads={visibleLeads}
+            leads={dateScopedLeads}
             stageFilter={stageFilter}
             onStageFilterChange={setStageFilter}
             onSelectLead={handleOpenLead}
@@ -678,7 +770,7 @@ export default function SalesRepCrmPage() {
 
         {activeSection === "pipeline" && (
           <PipelineBoardView
-            leads={visibleLeads}
+            leads={dateScopedLeads}
             onSelectLead={handleOpenLead}
             onAdvanceStage={changeStage}
           />
@@ -717,7 +809,10 @@ export default function SalesRepCrmPage() {
 
         {activeSection === "sources" && isAdmin && (
           <LeadSourcesPanel
+            leads={leads}
             events={webhookEvents}
+            autoAssignEnabled={webhookAutoAssign}
+            onToggleAutoAssign={toggleWebhookAutoAssign}
             onRefresh={refreshWebhookEvents}
           />
         )}
