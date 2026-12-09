@@ -5,7 +5,8 @@ import {
   RiAddLine,
   RiBuilding2Line,
   RiCalendarCheckLine,
-  RiFilter3Line,
+  RiCloseLine,
+  RiFilterOffLine,
   RiHomeLine,
   RiKanbanView2,
   RiLinksLine,
@@ -28,7 +29,6 @@ import { Drawer } from "@/components/base/drawer/drawer";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
 import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
-import { LeadDateFilterBar } from "@/components/crm/date-filter-bar";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
 import { LeadImportModal } from "@/components/crm/lead-import-modal";
 import { LeadSearchBar } from "@/components/crm/lead-search-bar";
@@ -41,15 +41,19 @@ import { ProfileSettingsModal } from "@/components/crm/profile-settings-modal";
 import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
+import { UnifiedFilterControl } from "@/components/crm/unified-filter-drawer";
 import {
   buildMonthlyTrends,
   filterLeadsByDateRange,
+  formatLeadDateShort,
   resolveDatePresetBounds,
   type DateBounds,
   type Lead,
   type LeadDateField,
   type LeadDatePreset,
+  type LeadSource,
   type LeadStage,
+  type QualificationStatus,
 } from "@/data/crm-data";
 import { useCrmRealtime } from "@/hooks/use-crm-realtime";
 
@@ -136,6 +140,9 @@ export default function SalesRepCrmPage() {
   const [activeSection, setActiveSection] = useState<CrmSection>("overview");
   const [stageFilter, setStageFilter] = useState<"All" | LeadStage>("All");
   const [repFilter, setRepFilter] = useState<string>("All");
+  const [sourceFilter, setSourceFilter] = useState<"All" | LeadSource>("All");
+  const [qualFilter, setQualFilter] = useState<"All" | QualificationStatus>("All");
+  const [projectFilter, setProjectFilter] = useState<string>("All");
   const [datePreset, setDatePreset] = useState<LeadDatePreset>("all");
   const [customDateRange, setCustomDateRange] = useState<DateBounds | null>(null);
   const [dateField, setDateField] = useState<LeadDateField>("created");
@@ -161,6 +168,9 @@ export default function SalesRepCrmPage() {
     const params = new URLSearchParams(window.location.search);
     const urlStage = params.get("stage");
     const urlRep = params.get("rep");
+    const urlSource = params.get("source");
+    const urlQual = params.get("qual");
+    const urlProject = params.get("project");
     const urlPreset = params.get("preset");
     const urlFrom = params.get("from");
     const urlTo = params.get("to");
@@ -181,6 +191,27 @@ export default function SalesRepCrmPage() {
     }
     if (urlRep) {
       setRepFilter(urlRep);
+    }
+    if (
+      urlSource &&
+      [
+        "Meta Ads",
+        "Google Ads",
+        "Housing.com",
+        "Magicbricks",
+        "99acres",
+        "Website",
+        "WhatsApp",
+        "Referral",
+      ].includes(urlSource)
+    ) {
+      setSourceFilter(urlSource as LeadSource);
+    }
+    if (urlQual && ["Hot", "Warm", "Cold", "Pending"].includes(urlQual)) {
+      setQualFilter(urlQual as QualificationStatus);
+    }
+    if (urlProject) {
+      setProjectFilter(urlProject);
     }
     if (
       urlPreset &&
@@ -245,6 +276,21 @@ export default function SalesRepCrmPage() {
     } else {
       url.searchParams.set("rep", repFilter);
     }
+    if (sourceFilter === "All") {
+      url.searchParams.delete("source");
+    } else {
+      url.searchParams.set("source", sourceFilter);
+    }
+    if (qualFilter === "All") {
+      url.searchParams.delete("qual");
+    } else {
+      url.searchParams.set("qual", qualFilter);
+    }
+    if (projectFilter === "All") {
+      url.searchParams.delete("project");
+    } else {
+      url.searchParams.set("project", projectFilter);
+    }
     if (datePreset === "all") {
       url.searchParams.delete("preset");
     } else {
@@ -264,7 +310,18 @@ export default function SalesRepCrmPage() {
     }
     url.hash = activeSection;
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [activeSection, customDateRange, dateField, datePreset, repFilter, stageFilter, urlHydrated]);
+  }, [
+    activeSection,
+    customDateRange,
+    dateField,
+    datePreset,
+    projectFilter,
+    qualFilter,
+    repFilter,
+    sourceFilter,
+    stageFilter,
+    urlHydrated,
+  ]);
 
   const activeSalesReps = useMemo(
     () => salesReps.filter((r) => r.isActive),
@@ -283,15 +340,50 @@ export default function SalesRepCrmPage() {
     [datePreset, customDateRange, todayDate],
   );
 
-  const dateScopedLeads = useMemo(
-    () => filterLeadsByDateRange(visibleLeads, resolvedDateBounds, dateField),
-    [visibleLeads, resolvedDateBounds, dateField],
-  );
+  const filteredLeads = useMemo(() => {
+    const dated = filterLeadsByDateRange(visibleLeads, resolvedDateBounds, dateField);
+    return dated.filter((lead) => {
+      if (isAdmin && repFilter !== "All") {
+        if (repFilter === "unassigned" && lead.assignedTo && lead.assignedTo !== "unassigned") {
+          return false;
+        }
+        if (repFilter !== "unassigned" && lead.assignedTo !== repFilter) {
+          return false;
+        }
+      }
+      if (sourceFilter !== "All" && lead.source !== sourceFilter) return false;
+      if (qualFilter !== "All" && lead.qualification !== qualFilter) return false;
+      if (projectFilter !== "All" && lead.project !== projectFilter) return false;
+      return true;
+    });
+  }, [
+    visibleLeads,
+    resolvedDateBounds,
+    dateField,
+    isAdmin,
+    repFilter,
+    sourceFilter,
+    qualFilter,
+    projectFilter,
+  ]);
 
-  const resetDateFilter = () => {
+  const activeFilterCount =
+    (datePreset !== "all" || dateField !== "created" ? 1 : 0) +
+    (isAdmin && repFilter !== "All" ? 1 : 0) +
+    (sourceFilter !== "All" ? 1 : 0) +
+    (qualFilter !== "All" ? 1 : 0) +
+    (stageFilter !== "All" ? 1 : 0) +
+    (projectFilter !== "All" ? 1 : 0);
+
+  const resetAllFilters = () => {
     setDatePreset("all");
     setCustomDateRange(null);
     setDateField("created");
+    setRepFilter("All");
+    setSourceFilter("All");
+    setQualFilter("All");
+    setStageFilter("All");
+    setProjectFilter("All");
   };
 
   const visibleReminders = useMemo(() => {
@@ -371,15 +463,15 @@ export default function SalesRepCrmPage() {
   }, [isAdmin, visibleLeads.length, projects.length, salesReps.length, dueCount]);
 
   const kpiStats: Stat[] = useMemo(() => {
-    const activeLeads = dateScopedLeads.filter((l) => l.stage !== "Not Interested");
-    const newLeadsCount = dateScopedLeads.filter((l) => l.stage === "New").length;
-    const visitsScheduled = dateScopedLeads.filter(
+    const activeLeads = filteredLeads.filter((l) => l.stage !== "Not Interested");
+    const newLeadsCount = filteredLeads.filter((l) => l.stage === "New").length;
+    const visitsScheduled = filteredLeads.filter(
       (l) => l.siteVisit.status === "Scheduled" || l.siteVisit.status === "Rescheduled",
     ).length;
-    const visitsDone = dateScopedLeads.filter(
+    const visitsDone = filteredLeads.filter(
       (l) => l.siteVisit.status === "Completed" || l.stage === "Visit Done",
     ).length;
-    const bookedCount = dateScopedLeads.filter((l) => l.stage === "Booked").length;
+    const bookedCount = filteredLeads.filter((l) => l.stage === "Booked").length;
 
     return [
       {
@@ -451,7 +543,7 @@ export default function SalesRepCrmPage() {
         },
       },
     ];
-  }, [dateScopedLeads, dueCount, isAdmin, activeSalesReps.length]);
+  }, [filteredLeads, dueCount, isAdmin, activeSalesReps.length]);
 
   const handleOpenLead = (lead: Lead) => {
     setSelectedLeadId(lead.id);
@@ -466,6 +558,7 @@ export default function SalesRepCrmPage() {
 
   const handleSignOut = async () => {
     await signOut();
+    resetAllFilters();
     setActiveSection("overview");
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", "#overview");
@@ -515,8 +608,7 @@ export default function SalesRepCrmPage() {
       <SalesRepSignIn
         onSignIn={async (email, password) => {
           await signIn(email, password);
-          setStageFilter("All");
-          setRepFilter("All");
+          resetAllFilters();
           setActiveSection("overview");
           if (typeof window !== "undefined") {
             window.history.replaceState(null, "", "#overview");
@@ -601,15 +693,38 @@ export default function SalesRepCrmPage() {
                   ? "Syncing…"
                   : "Offline"}
             </Chip>
-            {stageFilter !== "All" && (
-              <Button
-                variant="secondary"
-                size="small"
-                leadingIcon={RiFilter3Line}
-                onClick={() => setStageFilter("All")}
-              >
-                Clear stage: {stageFilter}
-              </Button>
+            {(activeSection === "overview" ||
+              activeSection === "leads" ||
+              activeSection === "pipeline") && (
+              <UnifiedFilterControl
+                salesReps={isAdmin ? salesReps : undefined}
+                projectNames={projectNames}
+                repFilter={repFilter}
+                sourceFilter={sourceFilter}
+                qualFilter={qualFilter}
+                stageFilter={stageFilter}
+                projectFilter={projectFilter}
+                datePreset={datePreset}
+                customDateRange={customDateRange}
+                resolvedDateBounds={resolvedDateBounds}
+                dateField={dateField}
+                filteredCount={
+                  stageFilter === "All"
+                    ? filteredLeads.length
+                    : filteredLeads.filter((l) => l.stage === stageFilter).length
+                }
+                totalCount={visibleLeads.length}
+                activeCount={activeFilterCount}
+                onRepChange={setRepFilter}
+                onSourceChange={setSourceFilter}
+                onQualChange={setQualFilter}
+                onStageChange={setStageFilter}
+                onProjectChange={setProjectFilter}
+                onDatePresetChange={setDatePreset}
+                onCustomDateRangeChange={setCustomDateRange}
+                onDateFieldChange={setDateField}
+                onResetAll={resetAllFilters}
+              />
             )}
             {isAdmin && (
               <Button
@@ -642,6 +757,92 @@ export default function SalesRepCrmPage() {
               {SECTION_META[activeSection].subtitle}
             </p>
           </div>
+          {activeFilterCount > 0 &&
+            (activeSection === "overview" ||
+              activeSection === "leads" ||
+              activeSection === "pipeline") && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(datePreset !== "all" || dateField !== "created") && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => {
+                      setDatePreset("all");
+                      setCustomDateRange(null);
+                      setDateField("created");
+                    }}
+                  >
+                    {dateField === "visit" ? "Visit: " : "Date: "}
+                    {resolvedDateBounds
+                      ? resolvedDateBounds.startDate === resolvedDateBounds.endDate
+                        ? formatLeadDateShort(resolvedDateBounds.startDate)
+                        : `${formatLeadDateShort(resolvedDateBounds.startDate)} – ${formatLeadDateShort(resolvedDateBounds.endDate)}`
+                      : "All"}
+                  </Button>
+                )}
+                {isAdmin && repFilter !== "All" && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => setRepFilter("All")}
+                  >
+                    Rep: {repFilter === "unassigned"
+                      ? "Unassigned"
+                      : salesReps.find((r) => r.id === repFilter)?.name ?? "Selected"}
+                  </Button>
+                )}
+                {sourceFilter !== "All" && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => setSourceFilter("All")}
+                  >
+                    Source: {sourceFilter}
+                  </Button>
+                )}
+                {qualFilter !== "All" && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => setQualFilter("All")}
+                  >
+                    Qual: {qualFilter}
+                  </Button>
+                )}
+                {stageFilter !== "All" && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => setStageFilter("All")}
+                  >
+                    Stage: {stageFilter}
+                  </Button>
+                )}
+                {projectFilter !== "All" && (
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    trailingIcon={RiCloseLine}
+                    onClick={() => setProjectFilter("All")}
+                  >
+                    Project: {projectFilter}
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="small"
+                  leadingIcon={RiFilterOffLine}
+                  onClick={resetAllFilters}
+                >
+                  Reset all
+                </Button>
+              </div>
+            )}
         </div>
 
         {/* Initial Workspace Data Skeleton */}
@@ -661,25 +862,11 @@ export default function SalesRepCrmPage() {
           </div>
         ) : (
           <>
-            {/* Date Filter & KPI Row — shown only where leads are in focus */}
+            {/* KPI Row — shown only where leads are in focus */}
             {(activeSection === "overview" ||
               activeSection === "leads" ||
               activeSection === "pipeline") && (
-              <>
-                <LeadDateFilterBar
-                  preset={datePreset}
-                  customRange={customDateRange}
-                  resolvedBounds={resolvedDateBounds}
-                  dateField={dateField}
-                  filteredCount={dateScopedLeads.length}
-                  totalCount={visibleLeads.length}
-                  onPresetChange={setDatePreset}
-                  onCustomRangeChange={setCustomDateRange}
-                  onDateFieldChange={setDateField}
-                  onReset={resetDateFilter}
-                />
-                <StatCards variant="footer" stats={kpiStats} />
-              </>
+              <StatCards variant="footer" stats={kpiStats} />
             )}
 
             {/* Section-specific views */}
@@ -689,7 +876,7 @@ export default function SalesRepCrmPage() {
                   <AdminRepsPanel
                     compact
                     salesReps={salesReps}
-                    leads={dateScopedLeads}
+                    leads={filteredLeads}
                     reminders={reminders}
                     projectNames={projectNames}
                     onAddRep={addSalesRep}
@@ -719,7 +906,7 @@ export default function SalesRepCrmPage() {
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   <PipelineSummaryCard
-                    leads={dateScopedLeads}
+                    leads={filteredLeads}
                     onSelectStage={(stage) => {
                       setStageFilter(stage);
                       requestAnimationFrame(() => {
@@ -738,7 +925,7 @@ export default function SalesRepCrmPage() {
 
                 <div id="overview-leads-table">
                   <LeadsTableCard
-                    leads={dateScopedLeads}
+                    leads={filteredLeads}
                     stageFilter={stageFilter}
                     onStageFilterChange={setStageFilter}
                     onSelectLead={handleOpenLead}
@@ -755,7 +942,7 @@ export default function SalesRepCrmPage() {
 
         {activeSection === "leads" && (
           <LeadsTableCard
-            leads={dateScopedLeads}
+            leads={filteredLeads}
             stageFilter={stageFilter}
             onStageFilterChange={setStageFilter}
             onSelectLead={handleOpenLead}
@@ -770,7 +957,11 @@ export default function SalesRepCrmPage() {
 
         {activeSection === "pipeline" && (
           <PipelineBoardView
-            leads={dateScopedLeads}
+            leads={
+              stageFilter === "All"
+                ? filteredLeads
+                : filteredLeads.filter((l) => l.stage === stageFilter)
+            }
             onSelectLead={handleOpenLead}
             onAdvanceStage={changeStage}
           />

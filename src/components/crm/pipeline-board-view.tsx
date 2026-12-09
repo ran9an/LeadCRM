@@ -10,7 +10,6 @@ import {
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { SearchField } from "@/components/base/search-field/search-field";
-import { Select, SelectItem } from "@/components/base/select/select";
 import {
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
@@ -50,24 +49,15 @@ export function PipelineBoardView({
   onAdvanceStage: (leadId: string, nextStage: LeadStage) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [projectFilter, setProjectFilter] = useState<string>("All");
   const [stageLimits, setStageLimits] = useState<Partial<Record<LeadStage, number>>>({});
-
-  const projectOptions = useMemo(
-    () => Array.from(new Set(leads.map((l) => l.project).filter(Boolean))).sort(),
-    [leads],
-  );
 
   const filteredLeads = useMemo(() => {
     const q = search.trim();
-    return leads.filter((lead) => {
-      if (projectFilter !== "All" && lead.project !== projectFilter) return false;
-      if (q && !matchesLeadQuery(lead, q)) return false;
-      return true;
-    });
-  }, [leads, projectFilter, search]);
+    if (!q) return leads;
+    return leads.filter((lead) => matchesLeadQuery(lead, q));
+  }, [leads, search]);
 
-  const hasFilters = search.trim().length > 0 || projectFilter !== "All";
+  const hasFilters = search.trim().length > 0;
 
   const showMoreInStage = (stage: LeadStage, total: number) => {
     setStageLimits((prev) => ({
@@ -103,24 +93,6 @@ export function PipelineBoardView({
             className="w-56"
           />
 
-          <Select
-            aria-label="Filter pipeline by project"
-            size="sm"
-            selectedKey={projectFilter}
-            onSelectionChange={(key) => {
-              if (key) setProjectFilter(String(key));
-            }}
-          >
-            <SelectItem key="All" id="All">
-              All Projects
-            </SelectItem>
-            {projectOptions.map((project) => (
-              <SelectItem key={project} id={project}>
-                {project}
-              </SelectItem>
-            ))}
-          </Select>
-
           {hasFilters && (
             <Button
               variant="ghost"
@@ -128,7 +100,6 @@ export function PipelineBoardView({
               leadingIcon={RiFilterOffLine}
               onClick={() => {
                 setSearch("");
-                setProjectFilter("All");
               }}
             >
               Clear

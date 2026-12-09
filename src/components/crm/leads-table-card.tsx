@@ -45,17 +45,15 @@ import {
 import { toast } from "@/components/base/toast/toast";
 import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
 import {
-  formatLeadDateShort,
-  getLeadDateEpochMs,
   matchesLeadQuery,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
   STAGE_CONFIG,
   VISIT_STATUS_CONFIG,
+  formatLeadDateShort,
+  getLeadDateEpochMs,
   type Lead,
-  type LeadSource,
   type LeadStage,
-  type QualificationStatus,
   type SalesRep,
 } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
@@ -69,26 +67,6 @@ const STAGE_FILTERS: ("All" | LeadStage)[] = [
   "Visit Done",
   "Booked",
   "Not Interested",
-];
-
-const SOURCES: ("All" | LeadSource)[] = [
-  "All",
-  "Meta Ads",
-  "Google Ads",
-  "Housing.com",
-  "Magicbricks",
-  "99acres",
-  "Website",
-  "WhatsApp",
-  "Referral",
-];
-
-const QUALIFICATIONS: ("All" | QualificationStatus)[] = [
-  "All",
-  "Hot",
-  "Warm",
-  "Cold",
-  "Pending",
 ];
 
 const PAGE_SIZE_OPTIONS = [25, 50, 75, 100] as const;
@@ -127,8 +105,6 @@ export function LeadsTableCard({
   className?: string;
 }) {
   const [search, setSearch] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"All" | LeadSource>("All");
-  const [qualFilter, setQualFilter] = useState<"All" | QualificationStatus>("All");
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -139,8 +115,6 @@ export function LeadsTableCard({
     const q = search.trim().toLowerCase();
     return leads.filter((lead) => {
       if (stageFilter !== "All" && lead.stage !== stageFilter) return false;
-      if (sourceFilter !== "All" && lead.source !== sourceFilter) return false;
-      if (qualFilter !== "All" && lead.qualification !== qualFilter) return false;
       if (salesReps && repFilter !== "All") {
         if (repFilter === "unassigned" && lead.assignedTo && lead.assignedTo !== "unassigned") {
           return false;
@@ -152,7 +126,7 @@ export function LeadsTableCard({
       if (q && !matchesLeadQuery(lead, q)) return false;
       return true;
     });
-  }, [leads, search, stageFilter, sourceFilter, qualFilter, salesReps, repFilter]);
+  }, [leads, search, stageFilter, salesReps, repFilter]);
 
   const columns = useMemo<ColumnDef<Lead>[]>(
     () => [
@@ -459,70 +433,8 @@ export function LeadsTableCard({
               setSearch(value);
               setPagination((prev) => ({ ...prev, pageIndex: 0 }));
             }}
-            className="w-56"
+            className="w-64"
           />
-
-          {salesReps && onRepFilterChange && (
-            <Select
-              aria-label="Filter by sales rep"
-              size="sm"
-              selectedKey={repFilter}
-              onSelectionChange={(key) => {
-                if (key) {
-                  onRepFilterChange(String(key));
-                  setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-                }
-              }}
-            >
-              <SelectItem key="All" id="All">
-                All Reps
-              </SelectItem>
-              <SelectItem key="unassigned" id="unassigned">
-                Unassigned
-              </SelectItem>
-              {salesReps.map((rep) => (
-                <SelectItem key={rep.id} id={rep.id}>
-                  {rep.name}
-                </SelectItem>
-              ))}
-            </Select>
-          )}
-
-          <Select
-            aria-label="Filter by source"
-            size="sm"
-            selectedKey={sourceFilter}
-            onSelectionChange={(key) => {
-              if (key) {
-                setSourceFilter(String(key) as "All" | LeadSource);
-                setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-              }
-            }}
-          >
-            {SOURCES.map((src) => (
-              <SelectItem key={src} id={src}>
-                {src === "All" ? "All sources" : src}
-              </SelectItem>
-            ))}
-          </Select>
-
-          <Select
-            aria-label="Filter by qualification"
-            size="sm"
-            selectedKey={qualFilter}
-            onSelectionChange={(key) => {
-              if (key) {
-                setQualFilter(String(key) as "All" | QualificationStatus);
-                setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-              }
-            }}
-          >
-            {QUALIFICATIONS.map((q) => (
-              <SelectItem key={q} id={q}>
-                {q === "All" ? "All qual." : q}
-              </SelectItem>
-            ))}
-          </Select>
         </div>
       </div>
 
