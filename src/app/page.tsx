@@ -110,6 +110,7 @@ export default function SalesRepCrmPage() {
     activities,
     webhookEvents,
     webhookAutoAssign,
+    metaConfig,
     signIn,
     signOut,
     saveLead,
@@ -122,6 +123,7 @@ export default function SalesRepCrmPage() {
     toggleReminder,
     refreshWebhookEvents,
     toggleWebhookAutoAssign,
+    saveMetaConfig,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,
@@ -1003,6 +1005,8 @@ export default function SalesRepCrmPage() {
             leads={leads}
             events={webhookEvents}
             autoAssignEnabled={webhookAutoAssign}
+            metaConfig={metaConfig}
+            onSaveMetaConfig={saveMetaConfig}
             onToggleAutoAssign={toggleWebhookAutoAssign}
             onRefresh={refreshWebhookEvents}
           />

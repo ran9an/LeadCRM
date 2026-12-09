@@ -1,87 +1,55 @@
-# Aloka CRM — Lead Source Automation & Webhook Setup Guide
+# Aloka CRM — Native Lead Source Integrations Guide (Zero Third-Party Tools)
 
-This guide explains how to connect every inbound marketing and property-portal channel so leads flow automatically into **Aloka CRM** (`https://crm.alokadevelopers.com`) in real time.
-
----
-
-## 1. How Automatic Lead Ingestion Works
-
-1. Every external source sends an `HTTP POST` request (JSON or `application/x-www-form-urlencoded`) to:
-   ```text
-   https://crm.alokadevelopers.com/api/webhooks/leads
-   ```
-2. **Authentication:** Requests include the shared secret via:
-   - Header `x-webhook-secret: <YOUR_CRM_WEBHOOK_SECRET>`, OR
-   - Google Ads `google_key` field, OR
-   - Query parameter `?secret=<YOUR_CRM_WEBHOOK_SECRET>` (for legacy tools that cannot set custom headers).
-3. **10-Digit Deduplication:** The API normalizes phone numbers to their last 10 digits.
-   - **New phone:** Creates a lead in `stage = "New"` and logs a `created` activity + `webhook_events` row.
-   - **Existing phone:** Appends a `repeat_inquiry` activity on the existing lead timeline, updates `updated_at`, and logs `deduplicated` in `webhook_events` (zero duplicate rows).
-4. **Routing (Admin-Controlled):**
-   - By default (`webhook_routing.autoAssign = false`), new leads enter the **Unassigned Queue** so Admin / Head of Sales can triage them.
-   - An Admin can toggle **"Auto-assign incoming leads to active project reps"** directly inside **Lead Sources** (`#sources`), or override per source by adding `?autoAssign=true` / `?autoAssign=false` to the webhook URL.
-   - When auto-assign is active, the endpoint picks the active Sales Representative assigned to that project with the **fewest active leads** (balanced round-robin).
+Every lead source connects **directly** to **Aloka CRM (`https://crm.alokadevelopers.com`)** without n8n, Zapier, Make, or paid middleware. All endpoints share built-in 10-digit phone deduplication, campaign/project normalization, and Admin-controlled routing (**Unassigned Queue** by default, toggleable to **Round-Robin Auto-Assign** inside `#sources`).
 
 ---
 
-## 2. One-Time Server Prerequisite (Vercel Env Vars)
+## Step 0: Server Readiness (One-Time Hosting Environment Setup)
 
-In **Vercel → LeadCRM Project → Settings → Environment Variables**, ensure both **Production** and **Preview** have:
+Before any live webhook can insert rows into Supabase, ensure these environment variables exist on `crm.alokadevelopers.com` (**Hostinger Node.js App → Environment Variables** or hosting dashboard):
 
-| Variable | Required | Purpose |
+| Variable | Required | Where to Get It |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL (`https://eqnbdhnoeqtibxjlrlhk.supabase.co`) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Browser auth & realtime client key |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Yes (Server only)** | Required by `/api/webhooks/leads` to write leads & settings safely |
-| `CRM_WEBHOOK_SECRET` | **Strongly recommended** | Shared secret string verified on incoming webhooks |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | `https://eqnbdhnoeqtibxjlrlhk.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Yes (Server only)** | Supabase → Project Settings → API (`service_role` key) |
+| `CRM_WEBHOOK_SECRET` | **Recommended** | Any strong random secret string (e.g., `aloka_wh_2026_...`) |
 
-> After adding/updating environment variables in Vercel, trigger a **Redeploy** and open **Lead Sources (`#sources`)** inside the CRM — the health chips should show **Server Key Active** and **Secret Protected**.
-
-### Quick Health & Connectivity Check (`curl`)
-
+Check readiness anytime:
 ```bash
-# Check server configuration status (safe public booleans only)
 curl https://crm.alokadevelopers.com/api/webhooks/leads
-
-# Send a test lead with secret header
-curl -X POST "https://crm.alokadevelopers.com/api/webhooks/leads" \
-  -H "Content-Type: application/json" \
-  -H "x-webhook-secret: YOUR_CRM_WEBHOOK_SECRET" \
-  -d '{
-    "name": "Test Prospect",
-    "phone": "+91 98450 11223",
-    "email": "test@example.com",
-    "city": "Bengaluru",
-    "source": "Website",
-    "project": "Aloka Green County",
-    "notes": "Test curl lead"
-  }'
 ```
+Expected when ready: `"ok": true, "serviceRoleConfigured": true, "secretRequired": true`.
 
 ---
 
-## 3. Channel-by-Channel Connection Recipes
+## Integration 1: Website Forms (`alokadevelopers.com` & `greencounty.alokadevelopers.com`)
 
-### A. Websites (`alokadevelopers.com` & `greencounty.alokadevelopers.com`)
+**Dedicated Endpoint:** `https://crm.alokadevelopers.com/api/webhooks/website`
 
-> Never expose `CRM_WEBHOOK_SECRET` in frontend browser JavaScript or HTML forms. Always post from your backend (`index.php`, Node API, or Contact Form 7 / WPForms webhook).
+### A. WordPress Form Plugins (Fluent Forms, WPForms, Gravity Forms, Elementor Pro)
+1. Open your form's **Settings → Webhooks** (or Actions After Submit → Webhook in Elementor Pro).
+2. Set Method = **`POST`**, Format = **`JSON`** (form-encoded is also supported).
+3. Set Webhook URL = `https://crm.alokadevelopers.com/api/webhooks/website?project=Aloka+Green+County` (for Green County) or `https://crm.alokadevelopers.com/api/webhooks/website` (when `project` is a form field).
+4. Add header `x-webhook-secret: YOUR_CRM_WEBHOOK_SECRET` (or append `&secret=YOUR_CRM_WEBHOOK_SECRET` if the plugin doesn't support custom headers).
+5. Map fields: `name`, `phone`, `email`, `city`, `project`, `message`.
 
-Add this right after your PHP contact/brochure form validation on Hostinger:
-
+### B. Custom PHP Form (`index.php`)
 ```php
 <?php
 $payload = [
-  "name"     => trim($_POST["name"] ?? ""),
-  "phone"    => trim($_POST["phone"] ?? ""),
-  "email"    => trim($_POST["email"] ?? ""),
-  "city"     => trim($_POST["city"] ?? ""),
-  "source"   => "Website",
-  "project"  => $_POST["project"] ?? "Aloka Green County", // or "Bhumika Panorama Enclave Phase I"
-  "plotSize" => $_POST["plot_size"] ?? "30×40 (1200 sq.ft)",
-  "notes"    => trim($_POST["message"] ?? "Submitted via website inquiry form"),
+  "name"         => trim($_POST["name"] ?? ""),
+  "phone"        => trim($_POST["phone"] ?? ""),
+  "email"        => trim($_POST["email"] ?? ""),
+  "city"         => trim($_POST["city"] ?? ""),
+  "project"      => $_POST["project"] ?? "Aloka Green County",
+  "notes"        => trim($_POST["message"] ?? "Website enquiry"),
+  "utm_source"   => $_POST["utm_source"] ?? "",
+  "utm_campaign" => $_POST["utm_campaign"] ?? "",
+  "gclid"        => $_POST["gclid"] ?? "",
 ];
 
-$ch = curl_init("https://crm.alokadevelopers.com/api/webhooks/leads");
+$ch = curl_init("https://crm.alokadevelopers.com/api/webhooks/website");
 curl_setopt_array($ch, [
   CURLOPT_POST           => true,
   CURLOPT_RETURNTRANSFER => true,
@@ -96,107 +64,55 @@ curl_exec($ch);
 curl_close($ch);
 ```
 
-- On **`greencounty.alokadevelopers.com`**, set `"project" => "Aloka Green County"`.
-- On **`alokadevelopers.com`**, pass the selected project dropdown (`"Aloka Green County"` or `"Bhumika Panorama Enclave Phase I"`).
+### C. Optional Google Ads / UTM Capture Snippet (`<head>`)
+Paste inside `<head>` on landing pages and add hidden form fields named `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, and `gclid` (available to copy in `#sources → Website Forms`).
 
 ---
 
-### B. Meta Lead Ads (Facebook & Instagram via n8n)
+## Integration 2: Property Portals (`Magicbricks`, `99acres`, `Housing.com`)
 
-1. Open your n8n workspace (e.g., `https://n8n-bcko.srv1763383.hstgr.cloud`).
-2. Create workflow **"Aloka CRM — Meta Lead Ads"**.
-3. Node 1: **Facebook Lead Ads Trigger** → authenticate Meta Business account → select Page and Form (`ALL`).
-4. Node 2: **HTTP Request** →
-   - **Method:** `POST`
-   - **URL:** `https://crm.alokadevelopers.com/api/webhooks/leads`
-   - **Headers:** `Content-Type: application/json` and `x-webhook-secret: YOUR_CRM_WEBHOOK_SECRET`
-   - **JSON Body:**
-     ```json
-     {
-       "name": "{{$json.full_name || $json.name}}",
-       "phone": "{{$json.phone_number}}",
-       "email": "{{$json.email}}",
-       "city": "{{$json.city}}",
-       "source": "Meta Ads",
-       "campaign_name": "{{$json.campaign_name || $json.adset_name}}",
-       "notes": "Meta Lead Form: {{$json.form_name || $json.ad_name}}"
-     }
-     ```
-5. Turn the workflow **Active**. Any campaign containing `bhumika` or `panorama` automatically maps to **Bhumika Panorama Enclave Phase I**; others default to **Aloka Green County**.
-
----
-
-### C. Google Ads Lead Form Extensions (Direct Webhook)
-
-`/api/webhooks/leads` natively unpacks Google Ads `user_column_data`, so no third-party middleware is required:
-
-1. In Google Ads → **Campaigns → Assets → Lead Form**.
-2. Expand **Lead delivery option → Webhook integration**.
-3. **Webhook URL:**
-   ```text
-   https://crm.alokadevelopers.com/api/webhooks/leads?source=Google+Ads
-   ```
-4. **Key:** Paste your exact `CRM_WEBHOOK_SECRET` (sent automatically as `google_key`).
-5. Click **Send test data** in Google Ads and check **Lead Sources → Recent Webhook Ingestion Log** in Aloka CRM.
-
----
-
-### D. Property Portals (`Magicbricks`, `99acres`, `Housing.com`)
-
-You can connect property portals in two ways:
-
-1. **Portal Webhook Push (with Account Manager):**
-   - Ask your portal support team to push CRM leads (JSON or `x-www-form-urlencoded`) to:
-     - `https://crm.alokadevelopers.com/api/webhooks/leads?source=Magicbricks&secret=YOUR_CRM_WEBHOOK_SECRET`
-     - `https://crm.alokadevelopers.com/api/webhooks/leads?source=99acres&secret=YOUR_CRM_WEBHOOK_SECRET`
-     - `https://crm.alokadevelopers.com/api/webhooks/leads?source=Housing.com&secret=YOUR_CRM_WEBHOOK_SECRET`
-2. **Instant Email-to-Webhook Workflow in n8n (Zero Portal Wait):**
-   - Trigger: **Gmail / IMAP Trigger** watching your inquiry inbox for senders matching `magicbricks.com`, `99acres.com`, or `housing.com`.
-   - Transform: n8n **Code** / **Information Extractor** node extracts Name, 10-digit Mobile, Email, and Project.
-   - Destination: **HTTP Request** `POST https://crm.alokadevelopers.com/api/webhooks/leads` with `source` set to `"Magicbricks"`, `"99acres"`, or `"Housing.com"`.
-
----
-
-### E. WhatsApp Business (`WATI`, `Interakt`, `AiSensy`, or Cloud API)
-
-1. Configure an automation rule in your WhatsApp BSP on **"New Contact Created"** or **"First Inbound Inquiry"**.
-2. Point the webhook to `https://crm.alokadevelopers.com/api/webhooks/leads` with header `x-webhook-secret`:
-   ```json
-   {
-     "name": "{{contact.name}}",
-     "phone": "{{contact.phone}}",
-     "source": "WhatsApp",
-     "project": "Aloka Green County",
-     "notes": "Inbound WhatsApp message: {{message.text}}"
-   }
-   ```
-
----
-
-## 4. Field Normalization Reference
-
-The endpoint automatically maps common field aliases:
-
-| Canonical Field | Accepted Input Keys |
+| Portal | Native CRM Endpoint |
 | --- | --- |
-| `name` (required) | `name`, `full_name`, `lead_name`, `customer_name`, Meta `field_data`, Google `FULL_NAME` |
-| `phone` (required) | `phone`, `phone_number`, `mobile`, `contact_no`, Google `PHONE_NUMBER` |
-| `email` | `email`, `email_id`, Google `EMAIL` |
-| `city` | `city`, `location`, Google `CITY` |
-| `source` | `source` body or `?source=` query param (normalized to `Meta Ads`, `Google Ads`, `Housing.com`, `Magicbricks`, `99acres`, `Website`, `WhatsApp`, `Referral`) |
-| `project` | `project`, `campaign_name`, or `?project=` (`"bhumika"`/`"panorama"` → `Bhumika Panorama Enclave Phase I`, otherwise `Aloka Green County`) |
-| `plotSize` | `plotSize`, `plot_size` (defaults to `30×40 (1200 sq.ft)`) |
-| `notes` | `notes`, `message`, `comments` |
-| `autoAssign` | `true` / `false` (optional override over the CRM Admin toggle) |
+| **Magicbricks** | `https://crm.alokadevelopers.com/api/webhooks/magicbricks?secret=YOUR_CRM_WEBHOOK_SECRET` |
+| **99acres** | `https://crm.alokadevelopers.com/api/webhooks/99acres?secret=YOUR_CRM_WEBHOOK_SECRET` |
+| **Housing.com** | `https://crm.alokadevelopers.com/api/webhooks/housing?secret=YOUR_CRM_WEBHOOK_SECRET` |
+
+### Magicbricks Setup
+1. Log in to **Magicbricks CRM** → **Settings → Lead Distribution**.
+2. Click **Add a CRM integration**.
+3. Paste `https://crm.alokadevelopers.com/api/webhooks/magicbricks?secret=YOUR_CRM_WEBHOOK_SECRET`.
+4. Set Format = **`JSON`** and click **Save**. *(If CRM integration isn't visible in your Magicbricks account, ask your Magicbricks relationship manager to enable Lead Distribution CRM Push for JSON webhooks.)*
+
+### 99acres & Housing.com Setup
+Provide the portal-specific URL above (`POST` JSON or form-encoded/GET callback) to your 99acres / Housing.com account manager or CRM distribution settings panel.
 
 ---
 
-## 5. Troubleshooting HTTP Status Codes
+## Integration 3: Meta Lead Ads (Direct Facebook & Instagram — Zero Zapier)
 
-| Status | Meaning & Fix |
-| --- | --- |
-| `201 Created` | New lead inserted and logged in `webhook_events` + `lead_activities`. |
-| `200 Deduplicated` | Existing 10-digit phone matched; repeat inquiry added to the lead's activity log. |
-| `400 Bad Request` | Missing `name` or `phone` in payload, or malformed JSON. |
-| `401 Unauthorized` | `x-webhook-secret` / `?secret=` / `google_key` does not match `CRM_WEBHOOK_SECRET` in Vercel. |
-| `503 Service Unavailable` | `SUPABASE_SERVICE_ROLE_KEY` is missing from Vercel Environment Variables. |
+**Native Callback URL:** `https://crm.alokadevelopers.com/api/webhooks/meta`
+
+1. **Create Meta Business App (`developers.facebook.com`):** Create a Business-type app inside your Business Manager. Add the **Webhooks** product (`Page` object, subscribe to `leadgen` field) with Callback URL `https://crm.alokadevelopers.com/api/webhooks/meta` and your Verify Token.
+2. **Add App to Business Manager:** In **Meta Business Suite → Settings → Apps → Add → Connect an App ID**, connect your Meta App ID.
+3. **Grant Leads Access:** In **Meta Business Suite → Settings → Leads Access**, confirm your Meta App has permission to read leads for your Facebook Page (`leads_retrieval`, `pages_manage_metadata`).
+4. **Save Tokens in Aloka CRM (`#sources → Meta Lead Ads`):** Paste your **App ID**, **App Secret**, **Verify Token**, **Page Name**, and long-lived **Page Access Token** and click **Save Meta Credentials**.
+5. **Verify Live:** Open Meta's **Lead Ads Testing Tool**, submit a test lead on your Page form, and confirm it appears in Aloka CRM `#leads` tagged `Meta Ads` within seconds.
+
+---
+
+## Integration 4: Google Ads Lead Form Extensions (Direct Webhook)
+
+1. In **Google Ads → Campaigns → Assets → Lead Form → Lead delivery option → Webhook integration**.
+2. **Webhook URL:** `https://crm.alokadevelopers.com/api/webhooks/google-ads`
+3. **Key:** Paste your exact `CRM_WEBHOOK_SECRET`.
+4. Click **Send test data** and verify the lead lands tagged `Google Ads`.
+
+---
+
+## Integration 5: WhatsApp Business Cloud API (Direct Meta Webhook)
+
+1. In your Meta Developer App → **WhatsApp → Configuration → Webhook**:
+   - **Callback URL:** `https://crm.alokadevelopers.com/api/webhooks/whatsapp`
+   - **Verify Token:** Matches your `META_VERIFY_TOKEN` / `CRM_WEBHOOK_SECRET`
+   - Subscribe to **`messages`**.
+2. Incoming customer messages automatically create or update leads tagged **`WhatsApp`**.

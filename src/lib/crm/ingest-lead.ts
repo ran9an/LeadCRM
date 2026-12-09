@@ -1,0 +1,671 @@
+import { NextResponse } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  generateLeadId,
+  normalizePhoneDigits,
+  type LeadSource,
+} from "@/data/crm-data";
+
+export interface IncomingLeadPayload {
+  name?: string;
+  full_name?: string;
+  lead_name?: string;
+  customer_name?: string;
+  buyerName?: string;
+  buyer_name?: string;
+  cname?: string;
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  phone_number?: string;
+  mobile?: string;
+  contact_no?: string;
+  buyerMobile?: string;
+  buyerPhone?: string;
+  buyer_mobile?: string;
+  cno?: string;
+  tel?: string;
+  email?: string;
+  email_id?: string;
+  buyerEmail?: string;
+  buyer_email?: string;
+  city?: string;
+  location?: string;
+  locality?: string;
+  source?: string;
+  project?: string;
+  project_name?: string;
+  projName?: string;
+  property_name?: string;
+  campaign_name?: string;
+  plotSize?: string;
+  plot_size?: string;
+  configuration?: string;
+  notes?: string;
+  message?: string;
+  comments?: string;
+  remarks?: string;
+  query?: string;
+  autoAssign?: boolean | string;
+  google_key?: string;
+  secret?: string;
+  token?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+  gclid?: string;
+}
+
+export interface MetaIntegrationConfig {
+  appId?: string;
+  appSecret?: string;
+  verifyToken?: string;
+  pageId?: string;
+  pageName?: string;
+  pageAccessToken?: string;
+}
+
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://alokadevelopers.com",
+  "https://www.alokadevelopers.com",
+  "https://greencounty.alokadevelopers.com",
+  "https://crm.alokadevelopers.com",
+  "http://localhost:3000",
+]);
+
+const KNOWN_SOURCES: { match: string[]; canonical: LeadSource }[] = [
+  { match: ["meta", "facebook", "fb", "instagram", "ig"], canonical: "Meta Ads" },
+  { match: ["google"], canonical: "Google Ads" },
+  { match: ["housing"], canonical: "Housing.com" },
+  { match: ["magicbricks", "magic bricks", "mb"], canonical: "Magicbricks" },
+  { match: ["99acres", "99 acres", "ninety nine"], canonical: "99acres" },
+  { match: ["whatsapp", "wa", "wati", "interakt", "aisensy"], canonical: "WhatsApp" },
+  { match: ["referral", "refer", "partner", "broker"], canonical: "Referral" },
+  {
+    match: ["website", "web", "landing", "greencounty", "alokadevelopers"],
+    canonical: "Website",
+  },
+];
+
+export function getCorsHeaders(request: Request): HeadersInit {
+  const origin = request.headers.get("origin") ?? "";
+  const allowedOrigin = ALLOWED_CORS_ORIGINS.has(origin)
+    ? origin
+    : "https://crm.alokadevelopers.com";
+  return {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Authorization, x-webhook-secret",
+  };
+}
+
+export function createServiceSupabase(): SupabaseClient | null {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return null;
+  return createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+export function normalizeSource(rawSource?: string): LeadSource {
+  const value = (rawSource ?? "").trim().toLowerCase();
+  if (!value) return "Website";
+  for (const entry of KNOWN_SOURCES) {
+    if (entry.match.some((kw) => value.includes(kw))) {
+      return entry.canonical;
+    }
+  }
+  return "Website";
+}
+
+export function normalizeProject(rawProject?: string, rawCampaign?: string): string {
+  const combined = `${rawProject ?? ""} ${rawCampaign ?? ""}`.trim();
+  const lower = combined.toLowerCase();
+  if (lower.includes("bhumika") || lower.includes("panorama")) {
+    return "Bhumika Panorama Enclave Phase I";
+  }
+  if (lower.includes("green") || lower.includes("county")) {
+    return "Aloka Green County";
+  }
+  const explicit = (rawProject ?? "").trim();
+  return explicit || "Aloka Green County";
+}
+
+export function unwrapVendorPayload(
+  raw: Record<string, unknown>,
+): IncomingLeadPayload {
+  // 1. Google Ads Lead Form webhook (user_column_data)
+  if (Array.isArray(raw.user_column_data)) {
+    const colMap = new Map<string, string>();
+    for (const item of raw.user_column_data as Array<{
+      column_id?: string;
+      string_value?: string;
+    }>) {
+      if (item.column_id && item.string_value) {
+        colMap.set(item.column_id.toUpperCase(), String(item.string_value));
+      }
+    }
+    return {
+      name:
+        colMap.get("FULL_NAME") ||
+        [colMap.get("FIRST_NAME"), colMap.get("LAST_NAME")]
+          .filter(Boolean)
+          .join(" "),
+      phone: colMap.get("PHONE_NUMBER") || colMap.get("USER_PHONE") || "",
+      email: colMap.get("EMAIL") || colMap.get("USER_EMAIL") || "",
+      city: colMap.get("CITY") || colMap.get("REGION") || "",
+      source: "Google Ads",
+      campaign_name:
+        typeof raw.campaign_id === "string" ? raw.campaign_id : undefined,
+      google_key: typeof raw.google_key === "string" ? raw.google_key : undefined,
+      notes: `Google Ads Lead Form (form_id: ${String(raw.form_id ?? "unknown")})`,
+    };
+  }
+
+  // 2. Meta Lead Ads raw field_data ([{ name, values: [...] }])
+  if (Array.isArray(raw.field_data)) {
+    const metaMap = new Map<string, string>();
+    for (const field of raw.field_data as Array<{
+      name?: string;
+      values?: unknown[];
+    }>) {
+      if (
+        field.name &&
+        Array.isArray(field.values) &&
+        field.values[0] !== undefined
+      ) {
+        metaMap.set(field.name.toLowerCase(), String(field.values[0]));
+      }
+    }
+    return {
+      name:
+        metaMap.get("full_name") ||
+        metaMap.get("name") ||
+        [metaMap.get("first_name"), metaMap.get("last_name")]
+          .filter(Boolean)
+          .join(" "),
+      phone:
+        metaMap.get("phone_number") ||
+        metaMap.get("phone") ||
+        metaMap.get("mobile") ||
+        "",
+      email: metaMap.get("email") || "",
+      city: metaMap.get("city") || metaMap.get("location") || "",
+      source: "Meta Ads",
+      campaign_name:
+        typeof raw.campaign_name === "string" ? raw.campaign_name : undefined,
+      notes:
+        typeof raw.form_name === "string"
+          ? `Meta Lead Form: ${raw.form_name}`
+          : undefined,
+    };
+  }
+
+  return raw as IncomingLeadPayload;
+}
+
+export async function parseIncomingBody(
+  request: Request,
+): Promise<Record<string, unknown>> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    const text = await request.text();
+    const params = new URLSearchParams(text);
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of params.entries()) {
+      out[k] = v;
+    }
+    return out;
+  }
+
+  const rawText = await request.text();
+  if (!rawText.trim()) {
+    return {};
+  }
+  const json = JSON.parse(rawText) as Record<string, unknown>;
+  return json && typeof json === "object" ? json : {};
+}
+
+export async function readSetting<T>(
+  supabase: SupabaseClient,
+  key: string,
+): Promise<T | null> {
+  try {
+    const { data } = await supabase
+      .from("crm_settings")
+      .select("value")
+      .eq("key", key)
+      .maybeSingle();
+    return (data?.value as T | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readWebhookAutoAssignSetting(
+  supabase: SupabaseClient,
+): Promise<boolean> {
+  const value = await readSetting<{ autoAssign?: boolean }>(
+    supabase,
+    "webhook_routing",
+  );
+  return value?.autoAssign === true;
+}
+
+export async function readMetaConfig(
+  supabase: SupabaseClient | null,
+): Promise<MetaIntegrationConfig> {
+  const dbCfg = supabase
+    ? await readSetting<MetaIntegrationConfig>(supabase, "meta_integration")
+    : null;
+  return {
+    appId: process.env.META_APP_ID || dbCfg?.appId || "",
+    appSecret: process.env.META_APP_SECRET || dbCfg?.appSecret || "",
+    verifyToken: process.env.META_VERIFY_TOKEN || dbCfg?.verifyToken || "",
+    pageId: process.env.META_PAGE_ID || dbCfg?.pageId || "",
+    pageName: dbCfg?.pageName || "",
+    pageAccessToken:
+      process.env.META_PAGE_ACCESS_TOKEN || dbCfg?.pageAccessToken || "",
+  };
+}
+
+async function selectBalancedRep(
+  supabase: SupabaseClient,
+  project: string,
+): Promise<string | null> {
+  const { data: reps } = await supabase
+    .from("profiles")
+    .select("id, assigned_projects")
+    .eq("role", "Sales Representative")
+    .eq("is_active", true);
+
+  if (!reps || reps.length === 0) return null;
+
+  const eligible = reps.filter((r) =>
+    Array.isArray(r.assigned_projects)
+      ? r.assigned_projects.includes(project)
+      : false,
+  );
+  const pool = eligible.length > 0 ? eligible : reps;
+  const poolIds = pool.map((r) => r.id as string);
+
+  const { data: activeLeads } = await supabase
+    .from("leads")
+    .select("assigned_to")
+    .in("assigned_to", poolIds)
+    .neq("stage", "Not Interested");
+
+  const counts = new Map<string, number>(poolIds.map((id) => [id, 0]));
+  for (const row of activeLeads ?? []) {
+    const repId = row.assigned_to as string | null;
+    if (repId && counts.has(repId)) {
+      counts.set(repId, (counts.get(repId) ?? 0) + 1);
+    }
+  }
+
+  let bestId = poolIds[0];
+  let minCount = counts.get(bestId) ?? 0;
+  for (const id of poolIds) {
+    const c = counts.get(id) ?? 0;
+    if (c < minCount) {
+      minCount = c;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
+export async function verifyWebhookAuth(
+  request: Request,
+  supabase: SupabaseClient,
+  body: IncomingLeadPayload,
+  url: URL,
+): Promise<boolean> {
+  const configuredSecret = process.env.CRM_WEBHOOK_SECRET;
+  if (!configuredSecret) return true;
+
+  const headerSecret = request.headers.get("x-webhook-secret");
+  const querySecret =
+    url.searchParams.get("secret") || url.searchParams.get("token");
+  const payloadSecret = body.google_key || body.secret || body.token;
+
+  if (
+    headerSecret === configuredSecret ||
+    querySecret === configuredSecret ||
+    payloadSecret === configuredSecret
+  ) {
+    return true;
+  }
+
+  const authHeader = request.headers.get("authorization") ?? "";
+  const bearer = authHeader.startsWith("Bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  if (bearer) {
+    const { data: authData } = await supabase.auth.getUser(bearer);
+    if (authData.user?.id) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+      if (prof?.role === "Admin" && prof?.is_active) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function buildUtmSummary(
+  body: IncomingLeadPayload,
+  url: URL,
+): string {
+  const parts = [
+    ["utm_source", body.utm_source || url.searchParams.get("utm_source")],
+    ["utm_medium", body.utm_medium || url.searchParams.get("utm_medium")],
+    ["utm_campaign", body.utm_campaign || url.searchParams.get("utm_campaign")],
+    ["utm_content", body.utm_content || url.searchParams.get("utm_content")],
+    ["utm_term", body.utm_term || url.searchParams.get("utm_term")],
+    ["gclid", body.gclid || url.searchParams.get("gclid")],
+  ]
+    .filter(([, val]) => Boolean(val && String(val).trim()))
+    .map(([k, val]) => `${k}=${String(val).trim()}`);
+
+  return parts.length > 0 ? `Campaign Attribution: ${parts.join(", ")}` : "";
+}
+
+export async function ingestNormalizedLead(
+  supabase: SupabaseClient,
+  payload: IncomingLeadPayload,
+  url: URL,
+  options?: { forcedSource?: LeadSource },
+): Promise<{
+  statusCode: number;
+  body: Record<string, unknown>;
+}> {
+  const qName =
+    url.searchParams.get("name") ||
+    url.searchParams.get("full_name") ||
+    url.searchParams.get("lead_name") ||
+    "";
+  const qPhone =
+    url.searchParams.get("phone") ||
+    url.searchParams.get("mobile") ||
+    url.searchParams.get("phone_number") ||
+    "";
+
+  const combinedName = [payload.first_name, payload.last_name]
+    .filter(Boolean)
+    .join(" ");
+
+  const name = (
+    payload.name ||
+    payload.full_name ||
+    payload.lead_name ||
+    payload.customer_name ||
+    payload.buyerName ||
+    payload.buyer_name ||
+    payload.cname ||
+    combinedName ||
+    qName ||
+    ""
+  ).trim();
+
+  const phone = (
+    payload.phone ||
+    payload.phone_number ||
+    payload.mobile ||
+    payload.contact_no ||
+    payload.buyerMobile ||
+    payload.buyerPhone ||
+    payload.buyer_mobile ||
+    payload.cno ||
+    payload.tel ||
+    qPhone ||
+    ""
+  ).trim();
+
+  const source = options?.forcedSource
+    ? options.forcedSource
+    : normalizeSource(
+        payload.source || url.searchParams.get("source") || undefined,
+      );
+
+  const project = normalizeProject(
+    payload.project ||
+      payload.project_name ||
+      payload.projName ||
+      payload.property_name ||
+      url.searchParams.get("project") ||
+      undefined,
+    payload.campaign_name || payload.utm_campaign,
+  );
+
+  if (!name || !phone) {
+    await supabase.from("webhook_events").insert({
+      source,
+      lead_name: name,
+      phone,
+      project,
+      status: "error",
+      message: "Missing required name or phone.",
+    });
+    return {
+      statusCode: 400,
+      body: { error: "Both 'name' and 'phone' are required." },
+    };
+  }
+
+  const normalizedPhone = normalizePhoneDigits(phone);
+  const rawNote = (
+    payload.notes ||
+    payload.message ||
+    payload.comments ||
+    payload.remarks ||
+    payload.query ||
+    ""
+  ).trim();
+  const utmSummary = buildUtmSummary(payload, url);
+  const combinedNotes = [rawNote, utmSummary].filter(Boolean).join("\n");
+
+  if (normalizedPhone.length >= 10) {
+    const { data: existing } = await supabase
+      .from("leads")
+      .select("id")
+      .eq("phone_normalized", normalizedPhone)
+      .limit(1)
+      .maybeSingle();
+
+    if (existing) {
+      await supabase.from("lead_activities").insert({
+        lead_id: existing.id,
+        actor_name: source,
+        action_type: "repeat_inquiry",
+        summary: `Repeat inquiry from ${source} for ${project}${combinedNotes ? `: ${combinedNotes}` : ""}`,
+      });
+      await supabase
+        .from("leads")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", existing.id);
+
+      await supabase.from("webhook_events").insert({
+        source,
+        lead_name: name,
+        phone,
+        project,
+        status: "deduplicated",
+        lead_id: existing.id,
+        message: `Merged repeat inquiry into existing lead ${existing.id}.`,
+      });
+
+      return {
+        statusCode: 200,
+        body: {
+          status: "deduplicated",
+          leadId: existing.id,
+          source,
+          project,
+        },
+      };
+    }
+  }
+
+  const queryAuto = url.searchParams.get("autoAssign");
+  let shouldAutoAssign: boolean;
+  if (typeof payload.autoAssign === "boolean") {
+    shouldAutoAssign = payload.autoAssign;
+  } else if (payload.autoAssign === "true" || queryAuto === "true") {
+    shouldAutoAssign = true;
+  } else if (payload.autoAssign === "false" || queryAuto === "false") {
+    shouldAutoAssign = false;
+  } else {
+    shouldAutoAssign = await readWebhookAutoAssignSetting(supabase);
+  }
+
+  const assignedTo = shouldAutoAssign
+    ? await selectBalancedRep(supabase, project)
+    : null;
+
+  const leadId = generateLeadId();
+  const email = (
+    payload.email ||
+    payload.email_id ||
+    payload.buyerEmail ||
+    payload.buyer_email ||
+    url.searchParams.get("email") ||
+    ""
+  ).trim();
+  const city = (
+    payload.city ||
+    payload.location ||
+    payload.locality ||
+    url.searchParams.get("city") ||
+    ""
+  ).trim();
+  const plotSize = (
+    payload.plotSize ||
+    payload.plot_size ||
+    payload.configuration ||
+    "30×40 (1200 sq.ft)"
+  ).trim();
+
+  const assignedAtDisplay = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+
+  const { error: insertError } = await supabase.from("leads").insert({
+    id: leadId,
+    name,
+    phone,
+    email,
+    city,
+    source,
+    stage: "New",
+    qualification: "Pending",
+    project,
+    plot_size: plotSize,
+    assigned_to: assignedTo,
+    assigned_by: assignedTo ? "Auto-Assigned (Round-Robin)" : "Webhook Queue",
+    assigned_at: assignedAtDisplay,
+    last_call_outcome: "Not Called Yet",
+    last_contact: "Not contacted",
+    next_follow_up: "Call within 15 mins",
+    follow_up_urgency: "Due Today",
+    site_visit: { status: "None" },
+    notes: combinedNotes || `Captured live from ${source}.`,
+    avatar_color: "blue",
+  });
+
+  if (insertError) {
+    await supabase.from("webhook_events").insert({
+      source,
+      lead_name: name,
+      phone,
+      project,
+      status: "error",
+      message: insertError.message,
+    });
+    return { statusCode: 500, body: { error: insertError.message } };
+  }
+
+  await supabase.from("lead_activities").insert({
+    lead_id: leadId,
+    actor_name: source,
+    action_type: "created",
+    summary: `Lead ingested live from ${source} (${project})${utmSummary ? ` — ${utmSummary}` : ""}`,
+  });
+
+  await supabase.from("webhook_events").insert({
+    source,
+    lead_name: name,
+    phone,
+    project,
+    status: "created",
+    lead_id: leadId,
+    message: `Created ${leadId} (${assignedTo ? "auto-assigned" : "Unassigned Queue"}).`,
+  });
+
+  return {
+    statusCode: 201,
+    body: {
+      status: "created",
+      leadId,
+      source,
+      project,
+      assignedTo: assignedTo ?? "unassigned",
+    },
+  };
+}
+
+export async function handleStandardWebhookPost(
+  request: Request,
+  options?: { forcedSource?: LeadSource },
+) {
+  const headers = getCorsHeaders(request);
+  const supabase = createServiceSupabase();
+  if (!supabase) {
+    return NextResponse.json(
+      {
+        error:
+          "Server webhook requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables.",
+      },
+      { status: 503, headers },
+    );
+  }
+
+  let rawBody: Record<string, unknown>;
+  try {
+    rawBody = await parseIncomingBody(request);
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON or form payload." },
+      { status: 400, headers },
+    );
+  }
+
+  const url = new URL(request.url);
+  const body = unwrapVendorPayload(rawBody);
+
+  const authorized = await verifyWebhookAuth(request, supabase, body, url);
+  if (!authorized) {
+    return NextResponse.json(
+      { error: "Unauthorized webhook secret." },
+      { status: 401, headers },
+    );
+  }
+
+  const result = await ingestNormalizedLead(supabase, body, url, options);
+  return NextResponse.json(result.body, {
+    status: result.statusCode,
+    headers,
+  });
+}

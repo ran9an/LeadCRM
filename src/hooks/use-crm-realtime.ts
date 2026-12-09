@@ -44,6 +44,14 @@ export function useCrmRealtime() {
   const [activities, setActivities] = useState<LeadActivity[]>([]);
   const [webhookEvents, setWebhookEvents] = useState<WebhookEvent[]>([]);
   const [webhookAutoAssign, setWebhookAutoAssign] = useState(false);
+  const [metaConfig, setMetaConfig] = useState<{
+    appId?: string;
+    appSecret?: string;
+    verifyToken?: string;
+    pageId?: string;
+    pageName?: string;
+    pageAccessToken?: string;
+  }>({});
 
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
@@ -124,23 +132,32 @@ export function useCrmRealtime() {
         setActivities((activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity));
       }
       if (profileRow.role === "Admin") {
-        const [{ data: eventsData }, { data: routingSetting }] = await Promise.all([
-          supabase
-            .from("webhook_events")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .limit(50),
-          supabase
-            .from("crm_settings")
-            .select("value")
-            .eq("key", "webhook_routing")
-            .maybeSingle(),
-        ]);
+        const [{ data: eventsData }, { data: routingSetting }, { data: metaSetting }] =
+          await Promise.all([
+            supabase
+              .from("webhook_events")
+              .select("*")
+              .order("created_at", { ascending: false })
+              .limit(50),
+            supabase
+              .from("crm_settings")
+              .select("value")
+              .eq("key", "webhook_routing")
+              .maybeSingle(),
+            supabase
+              .from("crm_settings")
+              .select("value")
+              .eq("key", "meta_integration")
+              .maybeSingle(),
+          ]);
         if (eventsData) {
           setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
         }
         const settingVal = routingSetting?.value as { autoAssign?: boolean } | null | undefined;
         setWebhookAutoAssign(settingVal?.autoAssign === true);
+        if (metaSetting?.value && typeof metaSetting.value === "object") {
+          setMetaConfig(metaSetting.value as typeof metaConfig);
+        }
       }
     } finally {
       setLoadingData(false);
@@ -897,6 +914,34 @@ export function useCrmRealtime() {
     );
   };
 
+  const saveMetaConfig = async (next: typeof metaConfig) => {
+    const supabase = getSupabaseBrowserClient();
+    const cleaned = {
+      appId: next.appId?.trim() ?? "",
+      appSecret: next.appSecret?.trim() ?? "",
+      verifyToken: next.verifyToken?.trim() ?? "",
+      pageId: next.pageId?.trim() ?? "",
+      pageName: next.pageName?.trim() ?? "",
+      pageAccessToken: next.pageAccessToken?.trim() ?? "",
+    };
+    const { error } = await supabase.from("crm_settings").upsert(
+      {
+        key: "meta_integration",
+        value: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) {
+      toast.error("Failed to save Meta settings", { description: error.message });
+      throw new Error(error.message);
+    }
+    setMetaConfig(cleaned);
+    toast.success("Meta Lead Ads settings saved", {
+      description: "Your Meta Verify Token and Page Access Token are active.",
+    });
+  };
+
   const fetchLeadActivities = useCallback(async (leadId: string) => {
     const supabase = getSupabaseBrowserClient();
     const { data } = await supabase
@@ -932,6 +977,7 @@ export function useCrmRealtime() {
     activities,
     webhookEvents,
     webhookAutoAssign,
+    metaConfig,
     signIn,
     signOut,
     saveLead,
@@ -944,6 +990,7 @@ export function useCrmRealtime() {
     toggleReminder,
     refreshWebhookEvents,
     toggleWebhookAutoAssign,
+    saveMetaConfig,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,

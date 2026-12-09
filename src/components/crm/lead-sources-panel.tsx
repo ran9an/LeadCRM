@@ -7,16 +7,19 @@ import {
   RiErrorWarningLine,
   RiFileCopyLine,
   RiGlobalLine,
+  RiHome4Line,
   RiLinksLine,
-  RiMailLine,
   RiMegaphoneLine,
   RiRefreshLine,
+  RiSave3Line,
   RiSendPlane2Line,
   RiShieldCheckLine,
   RiWhatsappLine,
 } from "@remixicon/react";
 import { Chip, type ChipColor } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
+import { Divider } from "@/components/base/divider/divider";
+import { Input } from "@/components/base/input/input";
 import { Switch } from "@/components/base/switch/switch";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/base/tabs/tabs";
 import { toast } from "@/components/base/toast/toast";
@@ -28,7 +31,7 @@ import {
 } from "@/data/crm-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-const WEBHOOK_ENDPOINT = "https://crm.alokadevelopers.com/api/webhooks/leads";
+const BASE_ORIGIN = "https://crm.alokadevelopers.com";
 
 const STATUS_COLOR: Record<WebhookEvent["status"], ChipColor> = {
   created: "lime",
@@ -41,33 +44,95 @@ interface WebhookHealth {
   serviceRoleConfigured: boolean;
   secretRequired: boolean;
   autoAssignEnabled: boolean;
+  metaConfigured: boolean;
 }
 
-const TRACKED_CHANNELS: { source: LeadSource; mechanism: string; tag: string }[] = [
-  { source: "Website", mechanism: "Direct PHP cURL / Form API", tag: "alokadevelopers.com + Green County" },
-  { source: "Meta Ads", mechanism: "n8n Meta Leadgen Trigger", tag: "Facebook & Instagram" },
-  { source: "Google Ads", mechanism: "Direct Webhook (user_column_data)", tag: "Lead Form Extensions" },
-  { source: "Magicbricks", mechanism: "n8n Webhook / Email Parser", tag: "Property Portal" },
-  { source: "99acres", mechanism: "n8n Webhook / Email Parser", tag: "Property Portal" },
-  { source: "Housing.com", mechanism: "n8n Webhook / Email Parser", tag: "Property Portal" },
-  { source: "WhatsApp", mechanism: "WATI / Interakt / Cloud API", tag: "WhatsApp Inquiries" },
+export interface MetaIntegrationState {
+  appId?: string;
+  appSecret?: string;
+  verifyToken?: string;
+  pageId?: string;
+  pageName?: string;
+  pageAccessToken?: string;
+}
+
+const NATIVE_CHANNELS: {
+  source: LeadSource;
+  title: string;
+  endpoint: string;
+  mechanism: string;
+}[] = [
+  {
+    source: "Website",
+    title: "Website Forms",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/website`,
+    mechanism: "Direct POST from Fluent Forms, WPForms, Elementor, Gravity Forms, or PHP",
+  },
+  {
+    source: "Magicbricks",
+    title: "Magicbricks",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/magicbricks`,
+    mechanism: "Magicbricks Settings → Lead Distribution → JSON CRM Integration",
+  },
+  {
+    source: "99acres",
+    title: "99acres",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/99acres`,
+    mechanism: "99acres CRM Push Webhook (JSON or Form-Encoded)",
+  },
+  {
+    source: "Housing.com",
+    title: "Housing.com",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/housing`,
+    mechanism: "Housing.com Seller CRM Push Webhook",
+  },
+  {
+    source: "Meta Ads",
+    title: "Meta Lead Ads (FB & IG)",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/meta`,
+    mechanism: "Native Meta Webhook + Graph API v21.0 (Zero third-party tools)",
+  },
+  {
+    source: "Google Ads",
+    title: "Google Ads Lead Form",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/google-ads`,
+    mechanism: "Direct Google Ads Lead Form Webhook (user_column_data)",
+  },
+  {
+    source: "WhatsApp",
+    title: "WhatsApp Cloud API",
+    endpoint: `${BASE_ORIGIN}/api/webhooks/whatsapp`,
+    mechanism: "Native Meta WhatsApp Cloud API Webhook",
+  },
 ];
+
+const UTM_HEAD_SNIPPET = `<script>
+(function () {
+  var p = new URLSearchParams(window.location.search);
+  ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","gclid"].forEach(function (k) {
+    var v = p.get(k);
+    if (!v) return;
+    document.querySelectorAll('input[name="' + k + '"]').forEach(function (el) { el.value = v; });
+  });
+})();
+</script>`;
 
 const PHP_WEBSITE_SNIPPET = `<?php
-// Put this inside your form handler (e.g. index.php / submit-lead.php) on alokadevelopers.com or greencounty.alokadevelopers.com
-// NEVER expose CRM_WEBHOOK_SECRET in client-side HTML/JS.
+// Put inside your form handler on alokadevelopers.com or greencounty.alokadevelopers.com
 $payload = [
-  "name"     => trim($_POST["name"] ?? ""),
-  "phone"    => trim($_POST["phone"] ?? ""),
-  "email"    => trim($_POST["email"] ?? ""),
-  "city"     => trim($_POST["city"] ?? ""),
-  "source"   => "Website",
-  "project"  => $_POST["project"] ?? "Aloka Green County", // or "Bhumika Panorama Enclave Phase I"
-  "plotSize" => $_POST["plot_size"] ?? "30×40 (1200 sq.ft)",
-  "notes"    => trim($_POST["message"] ?? "Submitted via website inquiry form")
+  "name"         => trim($_POST["name"] ?? ""),
+  "phone"        => trim($_POST["phone"] ?? ""),
+  "email"        => trim($_POST["email"] ?? ""),
+  "city"         => trim($_POST["city"] ?? ""),
+  "project"      => $_POST["project"] ?? "Aloka Green County", // or "Bhumika Panorama Enclave Phase I"
+  "plotSize"     => $_POST["plot_size"] ?? "30×40 (1200 sq.ft)",
+  "notes"        => trim($_POST["message"] ?? "Submitted via website inquiry form"),
+  "utm_source"   => $_POST["utm_source"] ?? "",
+  "utm_campaign" => $_POST["utm_campaign"] ?? "",
+  "gclid"        => $_POST["gclid"] ?? ""
 ];
 
-$ch = curl_init("https://crm.alokadevelopers.com/api/webhooks/leads");
+$ch = curl_init("https://crm.alokadevelopers.com/api/webhooks/website");
 curl_setopt_array($ch, [
   CURLOPT_POST           => true,
   CURLOPT_RETURNTRANSFER => true,
@@ -78,84 +143,53 @@ curl_setopt_array($ch, [
   ],
   CURLOPT_POSTFIELDS     => json_encode($payload)
 ]);
-$response = curl_exec($ch);
+curl_exec($ch);
 curl_close($ch);`;
-
-const N8N_META_WORKFLOW_SNIPPET = `{
-  "name": "Aloka CRM — Meta Lead Ads to CRM",
-  "nodes": [
-    {
-      "name": "Facebook Lead Ads Trigger",
-      "type": "n8n-nodes-base.facebookLeadAdsTrigger",
-      "parameters": { "page": "YOUR_ALOKA_PAGE_ID", "form": "ALL" }
-    },
-    {
-      "name": "Send to Aloka CRM",
-      "type": "n8n-nodes-base.httpRequest",
-      "parameters": {
-        "method": "POST",
-        "url": "https://crm.alokadevelopers.com/api/webhooks/leads",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "YOUR_CRM_WEBHOOK_SECRET" }
-          ]
-        },
-        "sendBody": true,
-        "jsonBody": "={{ JSON.stringify({ name: $json.full_name || $json.name, phone: $json.phone_number, email: $json.email, city: $json.city, source: 'Meta Ads', campaign_name: $json.campaign_name || $json.adset_name, notes: 'Meta Form: ' + ($json.form_name || $json.ad_name || 'Lead Ad') }) }}"
-      }
-    }
-  ]
-}`;
-
-const GOOGLE_ADS_PAYLOAD_SAMPLE = `{
-  "lead_id": "g-ads-sample",
-  "campaign_id": "Aloka Green County Search",
-  "google_key": "YOUR_CRM_WEBHOOK_SECRET",
-  "user_column_data": [
-    { "column_id": "FULL_NAME", "string_value": "Prospect Name" },
-    { "column_id": "PHONE_NUMBER", "string_value": "+91 98450 00000" },
-    { "column_id": "EMAIL", "string_value": "prospect@example.com" },
-    { "column_id": "CITY", "string_value": "Bengaluru" }
-  ]
-}`;
-
-const PORTAL_N8N_SNIPPET = `{
-  "name": "{{$json.leadName || $json.name}}",
-  "phone": "{{$json.mobile || $json.phone}}",
-  "email": "{{$json.email}}",
-  "city": "{{$json.city || $json.locality}}",
-  "source": "Magicbricks",
-  "project": "{{$json.projectName || 'Aloka Green County'}}",
-  "notes": "Portal inquiry ID: {{$json.inquiryId || 'email-parsed'}}"
-}`;
-
-const WHATSAPP_PAYLOAD_SAMPLE = `{
-  "name": "{{contact.name}}",
-  "phone": "{{contact.phone}}",
-  "source": "WhatsApp",
-  "project": "Aloka Green County",
-  "notes": "First WhatsApp message: {{message.text}}"
-}`;
 
 export function LeadSourcesPanel({
   leads = [],
   events,
   autoAssignEnabled,
+  metaConfig,
+  onSaveMetaConfig,
   onToggleAutoAssign,
   onRefresh,
 }: {
   leads?: Lead[];
   events: WebhookEvent[];
   autoAssignEnabled: boolean;
+  metaConfig?: MetaIntegrationState;
+  onSaveMetaConfig?: (next: MetaIntegrationState) => Promise<void>;
   onToggleAutoAssign: (enabled: boolean) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [testingEndpoint, setTestingEndpoint] = useState<string | null>(null);
   const [togglingRouting, setTogglingRouting] = useState(false);
   const [health, setHealth] = useState<WebhookHealth | null>(null);
+
+  // Native Meta configuration state
+  const [appId, setAppId] = useState(metaConfig?.appId ?? "");
+  const [appSecret, setAppSecret] = useState(metaConfig?.appSecret ?? "");
+  const [verifyToken, setVerifyToken] = useState(
+    metaConfig?.verifyToken ?? "aloka_meta_verify_2026",
+  );
+  const [pageId, setPageId] = useState(metaConfig?.pageId ?? "");
+  const [pageName, setPageName] = useState(metaConfig?.pageName ?? "");
+  const [pageAccessToken, setPageAccessToken] = useState(
+    metaConfig?.pageAccessToken ?? "",
+  );
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  useEffect(() => {
+    setAppId(metaConfig?.appId ?? "");
+    setAppSecret(metaConfig?.appSecret ?? "");
+    if (metaConfig?.verifyToken) setVerifyToken(metaConfig.verifyToken);
+    setPageId(metaConfig?.pageId ?? "");
+    setPageName(metaConfig?.pageName ?? "");
+    setPageAccessToken(metaConfig?.pageAccessToken ?? "");
+  }, [metaConfig]);
 
   useEffect(() => {
     let active = true;
@@ -171,17 +205,15 @@ export function LeadSourcesPanel({
   }, []);
 
   const channelMetrics = useMemo(() => {
-    return TRACKED_CHANNELS.map((ch) => {
+    return NATIVE_CHANNELS.map((ch) => {
       const leadCount = leads.filter((l) => l.source === ch.source).length;
       const sourceEvents = events.filter(
         (e) => e.source.toLowerCase() === ch.source.toLowerCase(),
       );
-      const lastEvent = sourceEvents[0] ?? null;
       return {
         ...ch,
         leadCount,
-        eventCount: sourceEvents.length,
-        lastEvent,
+        lastEvent: sourceEvents[0] ?? null,
       };
     });
   }, [events, leads]);
@@ -218,25 +250,50 @@ export function LeadSourcesPanel({
     }
   };
 
-  const handleSendTest = async () => {
-    setTesting(true);
+  const handleSaveMeta = async () => {
+    if (!onSaveMetaConfig) return;
+    setSavingMeta(true);
+    try {
+      await onSaveMetaConfig({
+        appId,
+        appSecret,
+        verifyToken,
+        pageId,
+        pageName,
+        pageAccessToken,
+      });
+      setHealth((prev) =>
+        prev
+          ? { ...prev, metaConfigured: Boolean(verifyToken.trim() && pageAccessToken.trim()) }
+          : prev,
+      );
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
+  const handleSendTest = async (
+    path: string = "/api/webhooks/website",
+    sourceLabel: string = "Website",
+  ) => {
+    setTestingEndpoint(path);
     try {
       const supabase = getSupabaseBrowserClient();
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
 
-      const res = await fetch("/api/webhooks/leads", {
+      const res = await fetch(path, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          name: "Webhook Test Lead",
+          name: `${sourceLabel} Test Lead`,
           phone: "+91 90000 12345",
-          source: "Website",
+          source: sourceLabel,
           project: "Aloka Green County",
-          notes: "Connectivity test from Lead Sources panel (safe to delete).",
+          notes: `Native ${sourceLabel} connectivity verification from #sources.`,
         }),
       });
       const json = (await res.json()) as {
@@ -246,11 +303,11 @@ export function LeadSourcesPanel({
         assignedTo?: string;
       };
       if (!res.ok) {
-        toast.error("Webhook test failed", {
+        toast.error(`${sourceLabel} webhook test failed`, {
           description: json.error ?? `HTTP ${res.status}`,
         });
       } else {
-        toast.success(`Webhook ${json.status ?? "ok"}`, {
+        toast.success(`${sourceLabel} webhook ${json.status ?? "ok"}`, {
           description: `Lead ${json.leadId ?? ""} logged (${json.assignedTo === "unassigned" ? "Unassigned Queue" : "Auto-Assigned"}).`,
         });
         await onRefresh();
@@ -260,19 +317,23 @@ export function LeadSourcesPanel({
         description: err instanceof Error ? err.message : "Network error",
       });
     } finally {
-      setTesting(false);
+      setTestingEndpoint(null);
     }
   };
 
+  const metaReady = Boolean(
+    health?.metaConfigured || (verifyToken.trim() && pageAccessToken.trim()),
+  );
+
   return (
     <div className="flex flex-col gap-5">
-      {/* Live Endpoint Health & Routing Controls */}
+      {/* 1. Native Integration Status & Routing */}
       <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-title-3-semibold text-text-primary">
-                Live Lead Ingestion Webhook
+                Native CRM Lead Integrations (Direct — No Third-Party Tools)
               </h2>
               <Chip variant="bold" color={autoAssignEnabled ? "blue" : "neutral"}>
                 {autoAssignEnabled ? "Round-Robin Auto-Assign" : "Unassigned Queue Default"}
@@ -291,49 +352,36 @@ export function LeadSourcesPanel({
               )}
             </div>
             <p className="mt-1 text-caption-1-regular text-text-tertiary">
-              Stream leads directly from websites, Meta/Google Ads, property portals, and WhatsApp. Matching 10-digit phone numbers automatically deduplicate into the existing lead timeline.
+              Every website, portal, ad network, and WhatsApp channel pushes straight into Aloka CRM&apos;s built-in endpoints with automatic 10-digit phone deduplication.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="small"
-              leadingIcon={copiedId === "url" ? RiCheckLine : RiFileCopyLine}
-              onClick={() => copyText("url", WEBHOOK_ENDPOINT, "Webhook URL")}
-            >
-              {copiedId === "url" ? "Copied URL" : "Copy Webhook URL"}
-            </Button>
-            <Button
-              variant="primary"
-              size="small"
-              leadingIcon={RiSendPlane2Line}
-              disabled={testing}
-              onClick={handleSendTest}
-            >
-              {testing ? "Testing…" : "Test Endpoint"}
-            </Button>
-          </div>
+          <Button
+            variant="primary"
+            size="small"
+            leadingIcon={RiSendPlane2Line}
+            disabled={testingEndpoint !== null}
+            onClick={() => handleSendTest("/api/webhooks/website", "Website")}
+          >
+            {testingEndpoint ? "Testing…" : "Run Endpoint Test"}
+          </Button>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <RiLinksLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-            <code dir="ltr" className="truncate text-caption-1-medium text-text-primary">
-              POST {WEBHOOK_ENDPOINT}
-            </code>
+          <div className="flex items-center gap-2 text-caption-1-medium text-text-secondary">
+            <RiShieldCheckLine className="size-4 shrink-0 text-accent-600" aria-hidden />
+            <span>
+              Incoming Lead Routing: {autoAssignEnabled ? "Auto-distribute across active project reps" : "Hold in Unassigned Queue for manual assignment"}
+            </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Switch
-              aria-label="Toggle automatic round-robin assignment for incoming webhook leads"
-              isSelected={autoAssignEnabled}
-              isDisabled={togglingRouting}
-              onChange={handleToggleAutoAssign}
-            >
-              Auto-assign incoming leads to active project reps
-            </Switch>
-          </div>
+          <Switch
+            aria-label="Toggle automatic round-robin assignment for incoming webhook leads"
+            isSelected={autoAssignEnabled}
+            isDisabled={togglingRouting}
+            onChange={handleToggleAutoAssign}
+          >
+            Auto-assign incoming leads
+          </Switch>
         </div>
 
         {health && !health.serviceRoleConfigured && (
@@ -347,201 +395,392 @@ export function LeadSourcesPanel({
                 Server env variable missing: SUPABASE_SERVICE_ROLE_KEY
               </p>
               <p className="text-text-secondary">
-                Add <code dir="ltr">SUPABASE_SERVICE_ROLE_KEY</code> and <code dir="ltr">CRM_WEBHOOK_SECRET</code> in Vercel Project Settings → Environment Variables, then redeploy so external sources can ingest leads into Supabase.
+                Add <code dir="ltr">SUPABASE_SERVICE_ROLE_KEY</code> and <code dir="ltr">CRM_WEBHOOK_SECRET</code> to your <code dir="ltr">crm.alokadevelopers.com</code> Node.js Environment Variables and restart/redeploy so live webhooks can write into Supabase.
               </p>
             </div>
           </div>
         )}
 
-        {/* Per-Source Live Tracking Summary */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Dedicated Per-Source Native Endpoint Cards */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {channelMetrics.map((ch) => (
             <div
               key={ch.source}
-              className="flex flex-col justify-between gap-2 rounded-2xl border border-separator-border bg-background-primary-default p-3.5"
+              className="flex flex-col justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <Chip variant="subtle" color={SOURCE_CONFIG[ch.source]}>
-                  {ch.source}
-                </Chip>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip variant="subtle" color={SOURCE_CONFIG[ch.source]}>
+                    {ch.source}
+                  </Chip>
+                  {ch.source === "Meta Ads" && (
+                    <Chip variant="subtle" color={metaReady ? "lime" : "orange"}>
+                      {metaReady ? "Token Saved" : "Needs Setup"}
+                    </Chip>
+                  )}
+                </div>
                 <span className="text-title-3-semibold text-text-primary tabular-nums">
                   {ch.leadCount}
                 </span>
               </div>
-              <div>
-                <p className="text-caption-1-medium text-text-secondary">{ch.mechanism}</p>
-                <p className="text-caption-1-regular text-text-tertiary">
-                  {ch.lastEvent
-                    ? `Last webhook: ${new Date(ch.lastEvent.createdAt).toLocaleDateString()} (${ch.lastEvent.status})`
-                    : `${ch.tag} — waiting for live webhook`}
-                </p>
+
+              <div className="flex flex-col gap-1">
+                <p className="text-body-medium text-text-primary">{ch.title}</p>
+                <p className="text-caption-1-regular text-text-tertiary">{ch.mechanism}</p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-separator-border bg-background-secondary-default px-2.5 py-1.5">
+                <code dir="ltr" className="min-w-0 flex-1 truncate text-caption-1-regular text-text-secondary">
+                  {ch.endpoint}
+                </code>
+                <Button
+                  variant="ghost"
+                  size="small"
+                  iconOnly
+                  leadingIcon={copiedId === ch.source ? RiCheckLine : RiFileCopyLine}
+                  aria-label={`Copy ${ch.title} webhook URL`}
+                  onClick={() => copyText(ch.source, ch.endpoint, `${ch.title} URL`)}
+                />
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Interactive Step-by-Step Setup Playbooks */}
+      {/* 2. Native Step-by-Step Setup Guides per Channel */}
       <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-title-3-semibold text-text-primary">
-              Step-by-Step Source Integration Playbook
-            </h2>
-            <p className="text-caption-1-regular text-text-tertiary">
-              Choose a lead source below to copy the exact server snippet, Google Ads webhook format, or n8n workflow template. Full guide saved at <code dir="ltr">docs/LEAD_FLOW_SETUP_GUIDE.md</code>.
-            </p>
-          </div>
-          <Chip variant="subtle" color="blue">
-            <span className="inline-flex items-center gap-1">
-              <RiShieldCheckLine className="size-3.5" aria-hidden />
-              <span>10-Digit Deduplication Active</span>
-            </span>
-          </Chip>
+        <div>
+          <h2 className="text-title-3-semibold text-text-primary">
+            Native Integration Setup Guides (One by One)
+          </h2>
+          <p className="text-caption-1-regular text-text-tertiary">
+            Follow each source tab below to connect directly—no external automation platform required. Reference copy saved in <code dir="ltr">docs/LEAD_FLOW_SETUP_GUIDE.md</code>.
+          </p>
         </div>
 
-        <Tabs defaultSelectedKey="websites">
-          <TabList aria-label="Lead source setup instructions">
-            <Tab id="websites" icon={RiGlobalLine}>Websites (PHP / Forms)</Tab>
-            <Tab id="meta" icon={RiMegaphoneLine}>Meta Lead Ads (n8n)</Tab>
-            <Tab id="google" icon={RiCodeSSlashLine}>Google Ads Webhook</Tab>
-            <Tab id="portals" icon={RiMailLine}>Magicbricks / 99acres / Housing</Tab>
-            <Tab id="whatsapp" icon={RiWhatsappLine}>WhatsApp Business</Tab>
+        <Tabs defaultSelectedKey="website">
+          <TabList aria-label="Native CRM integration setup guides">
+            <Tab id="website" icon={RiGlobalLine}>Website Forms</Tab>
+            <Tab id="portals" icon={RiHome4Line}>Magicbricks / 99acres / Housing</Tab>
+            <Tab id="meta" icon={RiMegaphoneLine}>Meta Lead Ads (Direct)</Tab>
+            <Tab id="google" icon={RiCodeSSlashLine}>Google Ads</Tab>
+            <Tab id="whatsapp" icon={RiWhatsappLine}>WhatsApp Cloud API</Tab>
           </TabList>
 
-          <TabPanel id="websites">
-            <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Website Forms */}
+          <TabPanel id="website">
+            <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="text-body-medium text-text-primary">
                     Connect alokadevelopers.com &amp; greencounty.alokadevelopers.com
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
-                    Post server-side from your PHP form handler (keeps <code dir="ltr">x-webhook-secret</code> private on your Hostinger server).
+                    Supported natively for Fluent Forms, WPForms, Gravity Forms, Elementor Pro Webhooks, Contact Form 7, or custom PHP forms via <code dir="ltr">POST /api/webhooks/website</code>.
                   </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={copiedId === "php" ? RiCheckLine : RiFileCopyLine}
-                  onClick={() => copyText("php", PHP_WEBSITE_SNIPPET, "PHP cURL snippet")}
-                >
-                  {copiedId === "php" ? "Copied" : "Copy PHP Snippet"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={copiedId === "web-url" ? RiCheckLine : RiFileCopyLine}
+                    onClick={() =>
+                      copyText(
+                        "web-url",
+                        `${BASE_ORIGIN}/api/webhooks/website?secret=YOUR_CRM_WEBHOOK_SECRET`,
+                        "Website Webhook URL",
+                      )
+                    }
+                  >
+                    {copiedId === "web-url" ? "Copied URL" : "Copy Website Webhook URL"}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={copiedId === "php-web" ? RiCheckLine : RiFileCopyLine}
+                    onClick={() => copyText("php-web", PHP_WEBSITE_SNIPPET, "PHP cURL snippet")}
+                  >
+                    {copiedId === "php-web" ? "Copied PHP" : "Copy PHP Handler"}
+                  </Button>
+                </div>
               </div>
-              <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-                {PHP_WEBSITE_SNIPPET}
-              </pre>
-            </div>
-          </TabPanel>
 
-          <TabPanel id="meta">
-            <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
+                <li>In WordPress (Elementor / WPForms / Fluent Forms / Gravity Forms), open <strong>Form Settings → Webhooks</strong> and select method <strong>POST</strong>, format <strong>JSON</strong> (or form-encoded).</li>
+                <li>Paste <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/website</code> (append <code dir="ltr">?project=Aloka+Green+County</code> on Green County landing pages) and set header <code dir="ltr">x-webhook-secret</code>.</li>
+                <li>Map fields <code dir="ltr">name</code>, <code dir="ltr">phone</code>, <code dir="ltr">email</code>, <code dir="ltr">city</code>, <code dir="ltr">project</code>, <code dir="ltr">message</code>.</li>
+              </ol>
+
+              <Divider />
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Connect Meta Lead Ads via n8n
-                  </h3>
+                  <h4 className="text-caption-1-semibold text-text-primary">
+                    Optional: Google Ads / UTM Attribution Capture Snippet (&lt;head&gt;)
+                  </h4>
                   <p className="text-caption-1-regular text-text-tertiary">
-                    1. Add a <strong>Facebook Lead Ads Trigger</strong> in n8n → 2. Connect an <strong>HTTP Request</strong> node posting to our webhook. Campaign names containing &ldquo;bhumika&rdquo; or &ldquo;panorama&rdquo; auto-map to Bhumika Panorama Enclave Phase I.
+                    Paste in your site&apos;s <code dir="ltr">&lt;head&gt;</code> and add hidden inputs (<code dir="ltr">utm_source</code>, <code dir="ltr">utm_campaign</code>, <code dir="ltr">utm_term</code>, <code dir="ltr">utm_content</code>, <code dir="ltr">gclid</code>) to capture campaign details with every website enquiry.
                   </p>
                 </div>
                 <Button
                   variant="secondary"
                   size="small"
-                  leadingIcon={copiedId === "n8n-meta" ? RiCheckLine : RiFileCopyLine}
-                  onClick={() => copyText("n8n-meta", N8N_META_WORKFLOW_SNIPPET, "n8n Meta Workflow JSON")}
+                  leadingIcon={copiedId === "utm" ? RiCheckLine : RiFileCopyLine}
+                  onClick={() => copyText("utm", UTM_HEAD_SNIPPET, "UTM <head> snippet")}
                 >
-                  {copiedId === "n8n-meta" ? "Copied" : "Copy n8n JSON"}
+                  {copiedId === "utm" ? "Copied UTM Snippet" : "Copy UTM Snippet"}
                 </Button>
               </div>
               <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-                {N8N_META_WORKFLOW_SNIPPET}
+                {UTM_HEAD_SNIPPET}
               </pre>
             </div>
           </TabPanel>
 
+          {/* Property Portals */}
+          <TabPanel id="portals">
+            <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <div>
+                <h3 className="text-body-medium text-text-primary">
+                  Connect Magicbricks, 99acres &amp; Housing.com Directly
+                </h3>
+                <p className="text-caption-1-regular text-text-tertiary">
+                  Paste each portal&apos;s dedicated URL inside its CRM Lead Distribution settings—zero intermediary tools needed.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
+                  <Chip variant="subtle" color="rose">Magicbricks</Chip>
+                  <p className="text-caption-1-regular text-text-secondary">
+                    1. Open Magicbricks CRM → <strong>Settings → Lead Distribution</strong>.<br />
+                    2. Click <strong>Add a CRM integration</strong>.<br />
+                    3. Paste URL below, choose format <strong>JSON</strong>, and Save.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={copiedId === "mb-url" ? RiCheckLine : RiFileCopyLine}
+                    onClick={() =>
+                      copyText(
+                        "mb-url",
+                        `${BASE_ORIGIN}/api/webhooks/magicbricks?secret=YOUR_CRM_WEBHOOK_SECRET`,
+                        "Magicbricks Webhook URL",
+                      )
+                    }
+                  >
+                    {copiedId === "mb-url" ? "Copied" : "Copy Magicbricks URL"}
+                  </Button>
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
+                  <Chip variant="subtle" color="cyan">99acres</Chip>
+                  <p className="text-caption-1-regular text-text-secondary">
+                    1. Open My99acres / request CRM Push activation with your account manager.<br />
+                    2. Set Method <strong>POST JSON</strong> (or GET callback).<br />
+                    3. Paste the URL below and test one listing inquiry.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={copiedId === "99-url" ? RiCheckLine : RiFileCopyLine}
+                    onClick={() =>
+                      copyText(
+                        "99-url",
+                        `${BASE_ORIGIN}/api/webhooks/99acres?secret=YOUR_CRM_WEBHOOK_SECRET`,
+                        "99acres Webhook URL",
+                      )
+                    }
+                  >
+                    {copiedId === "99-url" ? "Copied" : "Copy 99acres URL"}
+                  </Button>
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
+                  <Chip variant="subtle" color="orange">Housing.com</Chip>
+                  <p className="text-caption-1-regular text-text-secondary">
+                    1. Share this dedicated URL with your Housing.com CRM integration team.<br />
+                    2. Format <strong>JSON</strong> (name, phone, email, project).<br />
+                    3. Leads appear instantly tagged as <strong>Housing.com</strong>.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={copiedId === "hs-url" ? RiCheckLine : RiFileCopyLine}
+                    onClick={() =>
+                      copyText(
+                        "hs-url",
+                        `${BASE_ORIGIN}/api/webhooks/housing?secret=YOUR_CRM_WEBHOOK_SECRET`,
+                        "Housing.com Webhook URL",
+                      )
+                    }
+                  >
+                    {copiedId === "hs-url" ? "Copied" : "Copy Housing.com URL"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </TabPanel>
+
+          {/* Meta Lead Ads Direct */}
+          <TabPanel id="meta">
+            <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-body-medium text-text-primary">
+                    Connect Facebook &amp; Instagram Lead Ads Natively via Meta Graph API
+                  </h3>
+                  <p className="text-caption-1-regular text-text-tertiary">
+                    Meta posts <code dir="ltr">leadgen_id</code> directly to <code dir="ltr">/api/webhooks/meta</code>; our server pulls the buyer&apos;s name, phone, email, and campaign from Meta Graph API automatically.
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={copiedId === "meta-cb" ? RiCheckLine : RiFileCopyLine}
+                  onClick={() =>
+                    copyText("meta-cb", `${BASE_ORIGIN}/api/webhooks/meta`, "Meta Callback URL")
+                  }
+                >
+                  {copiedId === "meta-cb" ? "Copied URL" : "Copy Meta Callback URL"}
+                </Button>
+              </div>
+
+              <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
+                <li>In <strong>Meta for Developers</strong>, create a Business App, add product <strong>Webhooks</strong> (Page subscription → field <code dir="ltr">leadgen</code>), paste Callback URL <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/meta</code> and your Verify Token below.</li>
+                <li>In <strong>Meta Business Suite → Settings → Apps</strong>, add your App ID to your Business Manager.</li>
+                <li>In <strong>Meta Business Suite → Leads Access</strong>, grant your App permission to access your Page&apos;s leads (<code dir="ltr">leads_retrieval</code>, <code dir="ltr">pages_manage_metadata</code>).</li>
+                <li>Save your credentials below, then send a test lead using Meta&apos;s <strong>Lead Ads Testing Tool</strong>.</li>
+              </ol>
+
+              <Divider />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="Meta App ID"
+                  placeholder="e.g. 1367180000006384"
+                  value={appId}
+                  onChange={setAppId}
+                />
+                <Input
+                  label="Meta App Secret (for X-Hub-Signature-256 verification)"
+                  type="password"
+                  placeholder="Optional recommended secret"
+                  value={appSecret}
+                  onChange={setAppSecret}
+                />
+                <Input
+                  label="Webhook Verify Token"
+                  placeholder="Matches hub.verify_token in Meta App"
+                  value={verifyToken}
+                  onChange={setVerifyToken}
+                />
+                <Input
+                  label="Connected Facebook Page Name / ID"
+                  placeholder="e.g. Aloka Developers Official"
+                  value={pageName}
+                  onChange={setPageName}
+                />
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Long-Lived Page Access Token"
+                    type="password"
+                    placeholder="Paste Meta Page Access Token with leads_retrieval permission"
+                    value={pageAccessToken}
+                    onChange={setPageAccessToken}
+                  />
+                </div>
+              </div>
+
+              {onSaveMetaConfig && (
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
+                    size="small"
+                    leadingIcon={RiSave3Line}
+                    disabled={savingMeta}
+                    onClick={handleSaveMeta}
+                  >
+                    {savingMeta ? "Saving…" : "Save Meta Credentials"}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </TabPanel>
+
+          {/* Google Ads */}
           <TabPanel id="google">
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-body-medium text-text-primary">
-                    Direct Google Ads Lead Form Webhook (No Middleware Needed)
+                    Google Ads Lead Form Direct Webhook
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
-                    In Google Ads → Assets → Lead Form → Webhook integration: paste URL <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/leads?source=Google+Ads</code> and set Key = your <code dir="ltr">CRM_WEBHOOK_SECRET</code>. Our endpoint unpacks Google&apos;s <code dir="ltr">user_column_data</code> automatically.
+                    Paste directly into Google Ads → Campaigns → Assets → Lead Form → Webhook integration. Our server unpacks Google&apos;s <code dir="ltr">user_column_data</code> automatically.
                   </p>
                 </div>
                 <Button
                   variant="secondary"
                   size="small"
-                  leadingIcon={copiedId === "google-ads" ? RiCheckLine : RiFileCopyLine}
-                  onClick={() => copyText("google-ads", GOOGLE_ADS_PAYLOAD_SAMPLE, "Google Ads sample")}
+                  leadingIcon={copiedId === "gads-url" ? RiCheckLine : RiFileCopyLine}
+                  onClick={() =>
+                    copyText(
+                      "gads-url",
+                      `${BASE_ORIGIN}/api/webhooks/google-ads`,
+                      "Google Ads Webhook URL",
+                    )
+                  }
                 >
-                  {copiedId === "google-ads" ? "Copied" : "Copy Sample JSON"}
+                  {copiedId === "gads-url" ? "Copied URL" : "Copy Google Ads URL"}
                 </Button>
               </div>
-              <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-                {GOOGLE_ADS_PAYLOAD_SAMPLE}
-              </pre>
+              <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
+                <li><strong>Webhook URL:</strong> <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/google-ads</code></li>
+                <li><strong>Key:</strong> Enter your <code dir="ltr">CRM_WEBHOOK_SECRET</code> (Google sends this automatically as <code dir="ltr">google_key</code>).</li>
+                <li>Click <strong>Send test data</strong> in Google Ads and check the Ingestion Log below.</li>
+              </ol>
             </div>
           </TabPanel>
 
-          <TabPanel id="portals">
-            <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Connect Magicbricks, 99acres &amp; Housing.com
-                  </h3>
-                  <p className="text-caption-1-regular text-text-tertiary">
-                    Option A: Configure CRM Push Webhook in your portal partner dashboard using <code dir="ltr">?source=Magicbricks</code> / <code dir="ltr">99acres</code> / <code dir="ltr">Housing.com</code>. Option B: Use n8n IMAP/Gmail Trigger watching portal alert emails, extract Name + Phone, and POST JSON below.
-                  </p>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  leadingIcon={copiedId === "portals-json" ? RiCheckLine : RiFileCopyLine}
-                  onClick={() => copyText("portals-json", PORTAL_N8N_SNIPPET, "Portal payload JSON")}
-                >
-                  {copiedId === "portals-json" ? "Copied" : "Copy Portal JSON"}
-                </Button>
-              </div>
-              <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-                {PORTAL_N8N_SNIPPET}
-              </pre>
-            </div>
-          </TabPanel>
-
+          {/* WhatsApp Cloud API */}
           <TabPanel id="whatsapp">
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-body-medium text-text-primary">
-                    Connect WhatsApp Business (WATI / Interakt / AiSensy / Cloud API)
+                    Native Meta WhatsApp Cloud API Webhook
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
-                    Trigger a webhook on &ldquo;New Contact Created&rdquo; or &ldquo;First Inbound Message&rdquo; with <code dir="ltr">source=&quot;WhatsApp&quot;</code> and <code dir="ltr">x-webhook-secret</code> header. Repeat chats merge cleanly into the lead&apos;s activity timeline.
+                    Connect WhatsApp Business directly via Meta Developer App Webhooks (no third-party BSP required) or point WATI / Interakt directly to <code dir="ltr">/api/webhooks/whatsapp</code>.
                   </p>
                 </div>
                 <Button
                   variant="secondary"
                   size="small"
-                  leadingIcon={copiedId === "wa-json" ? RiCheckLine : RiFileCopyLine}
-                  onClick={() => copyText("wa-json", WHATSAPP_PAYLOAD_SAMPLE, "WhatsApp payload JSON")}
+                  leadingIcon={copiedId === "wa-url" ? RiCheckLine : RiFileCopyLine}
+                  onClick={() =>
+                    copyText(
+                      "wa-url",
+                      `${BASE_ORIGIN}/api/webhooks/whatsapp`,
+                      "WhatsApp Webhook URL",
+                    )
+                  }
                 >
-                  {copiedId === "wa-json" ? "Copied" : "Copy WhatsApp JSON"}
+                  {copiedId === "wa-url" ? "Copied URL" : "Copy WhatsApp URL"}
                 </Button>
               </div>
-              <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-                {WHATSAPP_PAYLOAD_SAMPLE}
-              </pre>
+              <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
+                <li>In Meta Developer App → <strong>WhatsApp → Configuration → Webhook</strong>, set Callback URL to <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/whatsapp</code>.</li>
+                <li>Set Verify Token to match your <code dir="ltr">META_VERIFY_TOKEN</code> / <code dir="ltr">CRM_WEBHOOK_SECRET</code> and subscribe to the <strong>messages</strong> webhook field.</li>
+                <li>New inbound WhatsApp chats auto-create or update leads tagged <strong>WhatsApp</strong>.</li>
+              </ol>
             </div>
           </TabPanel>
         </Tabs>
       </section>
 
-      {/* Recent Ingestion Event Log */}
+      {/* 3. Recent Ingestion Event Log */}
       <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -549,7 +788,7 @@ export function LeadSourcesPanel({
               Recent Webhook Ingestion Log
             </h2>
             <p className="text-caption-1-regular text-text-tertiary">
-              Last 50 incoming requests received by <code dir="ltr">/api/webhooks/leads</code>.
+              Last 50 live deliveries received across Website, Portals, Meta Ads, Google Ads, and WhatsApp.
             </p>
           </div>
           <Button
@@ -565,7 +804,7 @@ export function LeadSourcesPanel({
 
         {events.length === 0 ? (
           <div className="rounded-2xl border border-separator-border bg-background-primary-default p-6 text-center text-caption-1-regular text-text-tertiary">
-            No webhook events recorded yet. Once a source sends a lead (or you click Test Endpoint), events appear here.
+            No webhook events recorded yet. Once you connect a source or click Run Endpoint Test, live deliveries appear here.
           </div>
         ) : (
           <div className="flex flex-col gap-2">
