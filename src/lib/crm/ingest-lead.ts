@@ -8,9 +8,11 @@ import {
 
 export interface IncomingLeadPayload {
   name?: string;
+  fullName?: string;
   full_name?: string;
   lead_name?: string;
   customer_name?: string;
+  customer?: string;
   buyerName?: string;
   buyer_name?: string;
   cname?: string;
@@ -37,7 +39,14 @@ export interface IncomingLeadPayload {
   project_name?: string;
   projName?: string;
   property_name?: string;
+  property?: string;
   campaign_name?: string;
+  campaign?: string;
+  enquiry_type?: string;
+  visit_date?: string;
+  visitDate?: string;
+  pickup?: string;
+  pickupLocation?: string;
   plotSize?: string;
   plot_size?: string;
   configuration?: string;
@@ -56,6 +65,7 @@ export interface IncomingLeadPayload {
   utm_content?: string;
   utm_term?: string;
   gclid?: string;
+  fbclid?: string;
 }
 
 export interface MetaIntegrationConfig {
@@ -373,6 +383,7 @@ function buildUtmSummary(
     ["utm_content", body.utm_content || url.searchParams.get("utm_content")],
     ["utm_term", body.utm_term || url.searchParams.get("utm_term")],
     ["gclid", body.gclid || url.searchParams.get("gclid")],
+    ["fbclid", body.fbclid || url.searchParams.get("fbclid")],
   ]
     .filter(([, val]) => Boolean(val && String(val).trim()))
     .map(([k, val]) => `${k}=${String(val).trim()}`);
@@ -406,9 +417,11 @@ export async function ingestNormalizedLead(
 
   const name = (
     payload.name ||
+    payload.fullName ||
     payload.full_name ||
     payload.lead_name ||
     payload.customer_name ||
+    payload.customer ||
     payload.buyerName ||
     payload.buyer_name ||
     payload.cname ||
@@ -442,9 +455,10 @@ export async function ingestNormalizedLead(
       payload.project_name ||
       payload.projName ||
       payload.property_name ||
+      payload.property ||
       url.searchParams.get("project") ||
       undefined,
-    payload.campaign_name || payload.utm_campaign,
+    payload.campaign_name || payload.campaign || payload.utm_campaign,
   );
 
   if (!name || !phone) {
@@ -562,6 +576,10 @@ export async function ingestNormalizedLead(
     timeZone: "Asia/Kolkata",
   }).format(new Date());
 
+  const visitDate = (payload.visit_date || payload.visitDate || "").trim();
+  const pickupLoc = (payload.pickup || payload.pickupLocation || "").trim();
+  const hasVisitBooking = Boolean(visitDate);
+
   const { error: insertError } = await supabase.from("leads").insert({
     id: leadId,
     name,
@@ -569,8 +587,8 @@ export async function ingestNormalizedLead(
     email,
     city,
     source,
-    stage: "New",
-    qualification: "Pending",
+    stage: hasVisitBooking ? "Visit Scheduled" : "New",
+    qualification: hasVisitBooking ? "Warm" : "Pending",
     project,
     plot_size: plotSize,
     assigned_to: assignedTo,
@@ -578,9 +596,16 @@ export async function ingestNormalizedLead(
     assigned_at: assignedAtDisplay,
     last_call_outcome: "Not Called Yet",
     last_contact: "Not contacted",
-    next_follow_up: "Call within 15 mins",
+    next_follow_up: hasVisitBooking ? `Visit on ${visitDate}` : "Call within 15 mins",
     follow_up_urgency: "Due Today",
-    site_visit: { status: "None" },
+    site_visit: hasVisitBooking
+      ? {
+          status: "Scheduled",
+          date: visitDate,
+          project,
+          pickupRequired: Boolean(pickupLoc),
+        }
+      : { status: "None" },
     notes: combinedNotes || `Captured live from ${source}.`,
     avatar_color: "blue",
   });
