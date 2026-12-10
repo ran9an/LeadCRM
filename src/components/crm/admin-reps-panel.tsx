@@ -335,7 +335,7 @@ export function AdminRepsPanel({
             leadingIcon={RiUserAddLine}
             onClick={() => setAddOpen(true)}
           >
-            Add Sales Rep
+            Add Rep
           </Button>
         </div>
       </div>
@@ -599,9 +599,10 @@ export function AdminRepsPanel({
                       <button
                         key={proj}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => toggleProject(proj)}
                         className={cx(
-                          "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors",
+                          "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                           active
                             ? "border-accent-500 bg-accent-50 text-accent-700"
                             : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover",
@@ -630,7 +631,7 @@ export function AdminRepsPanel({
                 disabled={saving}
                 onClick={handleCreateRep}
               >
-                {saving ? "Creating…" : "Create Sales Rep"}
+                {saving ? "Creating…" : "Create"}
               </Button>
             </ModalFooter>
           </>
@@ -718,9 +719,10 @@ export function AdminRepsPanel({
                         <button
                           key={proj}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => toggleEditProject(proj)}
                           className={cx(
-                            "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors",
+                            "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                             active
                               ? "border-accent-500 bg-accent-50 text-accent-700"
                               : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover",
@@ -741,7 +743,7 @@ export function AdminRepsPanel({
                     disabled={savingEdit}
                     onClick={handleSaveEdit}
                   >
-                    {savingEdit ? "Saving…" : "Save Name & Email"}
+                    {savingEdit ? "Saving…" : "Save"}
                   </Button>
                 </div>
 
@@ -774,7 +776,7 @@ export function AdminRepsPanel({
                       disabled={resettingPassword || newRepPassword.trim().length < 6}
                       onClick={handleResetPassword}
                     >
-                      {resettingPassword ? "Resetting…" : "Reset Password"}
+                      {resettingPassword ? "Resetting…" : "Reset"}
                     </Button>
                   </div>
                 </div>
@@ -798,7 +800,7 @@ export function AdminRepsPanel({
                         Cancel
                       </Button>
                       <Button
-                        variant="primary"
+                        variant="danger"
                         size="small"
                         leadingIcon={RiDeleteBinLine}
                         onClick={async () => {
@@ -816,7 +818,7 @@ export function AdminRepsPanel({
                       leadingIcon={RiDeleteBinLine}
                       onClick={() => setConfirmUnassign(true)}
                     >
-                      Unassign &amp; Pause
+                      Pause
                     </Button>
                   )}
                 </div>

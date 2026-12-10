@@ -223,6 +223,15 @@ export function LeadsTableCard({
                       aria-label={`Assign rep for ${lead.name}`}
                       size="sm"
                       selectedKey={currentRepId}
+                      renderValue={() => {
+                        if (currentRepId === "unassigned") return "Unassigned";
+                        const rep = salesReps.find((r) => r.id === currentRepId);
+                        return rep
+                          ? rep.isActive
+                            ? rep.name
+                            : `${rep.name} (Inactive)`
+                          : "Unassigned";
+                      }}
                       onSelectionChange={(key) => {
                         if (key) onAssignRep(lead.id, String(key));
                       }}

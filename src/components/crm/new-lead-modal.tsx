@@ -255,7 +255,7 @@ export function NewLeadModal({
                 close();
               }}
             >
-              Add Lead
+              Add
             </Button>
           </ModalFooter>
         </>

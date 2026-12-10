@@ -363,7 +363,7 @@ export function LeadSourcesPanel({
             disabled={testingEndpoint !== null}
             onClick={() => handleSendTest("/api/webhooks/website", "Website")}
           >
-            {testingEndpoint ? "Testing…" : "Run Endpoint Test"}
+            {testingEndpoint ? "Testing…" : "Test"}
           </Button>
         </div>
 
@@ -391,7 +391,7 @@ export function LeadSourcesPanel({
           >
             <RiErrorWarningLine className="mt-0.5 size-4 shrink-0" aria-hidden />
             <div>
-              <p className="font-medium">
+              <p className="text-caption-1-semibold">
                 Server env variable missing: SUPABASE_SERVICE_ROLE_KEY
               </p>
               <p className="text-text-secondary">
@@ -492,7 +492,7 @@ export function LeadSourcesPanel({
                       )
                     }
                   >
-                    {copiedId === "web-url" ? "Copied URL" : "Copy Website Webhook URL"}
+                    {copiedId === "web-url" ? "Copied" : "Copy URL"}
                   </Button>
                   <Button
                     variant="secondary"
@@ -500,7 +500,7 @@ export function LeadSourcesPanel({
                     leadingIcon={copiedId === "php-web" ? RiCheckLine : RiFileCopyLine}
                     onClick={() => copyText("php-web", PHP_WEBSITE_SNIPPET, "PHP cURL snippet")}
                   >
-                    {copiedId === "php-web" ? "Copied PHP" : "Copy PHP Handler"}
+                    {copiedId === "php-web" ? "Copied" : "Copy PHP"}
                   </Button>
                 </div>
               </div>
@@ -528,7 +528,7 @@ export function LeadSourcesPanel({
                   leadingIcon={copiedId === "utm" ? RiCheckLine : RiFileCopyLine}
                   onClick={() => copyText("utm", UTM_HEAD_SNIPPET, "UTM <head> snippet")}
                 >
-                  {copiedId === "utm" ? "Copied UTM Snippet" : "Copy UTM Snippet"}
+                  {copiedId === "utm" ? "Copied" : "Copy UTM"}
                 </Button>
               </div>
               <pre dir="ltr" className="overflow-x-auto rounded-xl border border-separator-border bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
@@ -569,7 +569,7 @@ export function LeadSourcesPanel({
                       )
                     }
                   >
-                    {copiedId === "mb-url" ? "Copied" : "Copy Magicbricks URL"}
+                    {copiedId === "mb-url" ? "Copied" : "Copy URL"}
                   </Button>
                 </div>
 
@@ -592,7 +592,7 @@ export function LeadSourcesPanel({
                       )
                     }
                   >
-                    {copiedId === "99-url" ? "Copied" : "Copy 99acres URL"}
+                    {copiedId === "99-url" ? "Copied" : "Copy URL"}
                   </Button>
                 </div>
 
@@ -615,7 +615,7 @@ export function LeadSourcesPanel({
                       )
                     }
                   >
-                    {copiedId === "hs-url" ? "Copied" : "Copy Housing.com URL"}
+                    {copiedId === "hs-url" ? "Copied" : "Copy URL"}
                   </Button>
                 </div>
               </div>
@@ -642,7 +642,7 @@ export function LeadSourcesPanel({
                     copyText("meta-cb", `${BASE_ORIGIN}/api/webhooks/meta`, "Meta Callback URL")
                   }
                 >
-                  {copiedId === "meta-cb" ? "Copied URL" : "Copy Meta Callback URL"}
+                  {copiedId === "meta-cb" ? "Copied" : "Copy URL"}
                 </Button>
               </div>
 
@@ -701,7 +701,7 @@ export function LeadSourcesPanel({
                     disabled={savingMeta}
                     onClick={handleSaveMeta}
                   >
-                    {savingMeta ? "Saving…" : "Save Meta Credentials"}
+                    {savingMeta ? "Saving…" : "Save"}
                   </Button>
                 </div>
               )}
@@ -732,7 +732,7 @@ export function LeadSourcesPanel({
                     )
                   }
                 >
-                  {copiedId === "gads-url" ? "Copied URL" : "Copy Google Ads URL"}
+                  {copiedId === "gads-url" ? "Copied" : "Copy URL"}
                 </Button>
               </div>
               <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
@@ -767,7 +767,7 @@ export function LeadSourcesPanel({
                     )
                   }
                 >
-                  {copiedId === "wa-url" ? "Copied URL" : "Copy WhatsApp URL"}
+                  {copiedId === "wa-url" ? "Copied" : "Copy URL"}
                 </Button>
               </div>
               <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">

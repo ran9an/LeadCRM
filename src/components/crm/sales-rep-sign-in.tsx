@@ -74,7 +74,7 @@ export function SalesRepSignIn({
           </div>
           <div>
             <h1 className="text-title-3-semibold text-balance text-text-primary">
-              Aloka CRM: {portalRole === "admin" ? "Admin Panel Sign In" : "Sales Rep Sign In"}
+              {portalRole === "admin" ? "Admin Sign In" : "Sales Rep Sign In"}
             </h1>
           </div>
 
@@ -96,7 +96,7 @@ export function SalesRepSignIn({
             <SegmentedControlItem id="admin">
               <span className="inline-flex items-center gap-1.5">
                 <RiAdminLine className="size-4" aria-hidden />
-                <span>Admin Panel</span>
+                <span>Admin</span>
               </span>
             </SegmentedControlItem>
           </SegmentedControl>
@@ -158,11 +158,7 @@ export function SalesRepSignIn({
             disabled={submitting}
             className="mt-1 w-full justify-center"
           >
-            {submitting
-              ? "Signing in…"
-              : portalRole === "admin"
-                ? "Sign In to Admin Panel"
-                : "Sign In to My Leads"}
+            {submitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
       </div>

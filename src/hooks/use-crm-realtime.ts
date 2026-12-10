@@ -168,13 +168,20 @@ export function useCrmRealtime() {
     const supabase = getSupabaseBrowserClient();
     let mounted = true;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      if (data.session?.user) {
-        await loadWorkspaceData(data.session.user.id);
-      }
-      if (mounted) setAuthReady(true);
-    });
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        if (data.session?.user) {
+          await loadWorkspaceData(data.session.user.id);
+        }
+      })
+      .catch(() => {
+        // Fall through to unauthenticated state if initial session check fails.
+      })
+      .finally(() => {
+        if (mounted) setAuthReady(true);
+      });
 
     const {
       data: { subscription },

@@ -13,7 +13,7 @@ import {
 } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
-import { Button } from "@/components/base/buttons/button";
+import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { Divider } from "@/components/base/divider/divider";
 import {
   Drawer,
@@ -203,22 +203,24 @@ export function LeadDetailDrawer({
                     <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <a
+                    <ButtonLink
+                      variant="secondary"
+                      size="xs"
+                      leadingIcon={RiPhoneLine}
                       href={`tel:${lead.phone.replace(/\s+/g, "")}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                     >
-                      <RiPhoneLine className="size-3.5" aria-hidden />
-                      <span>Call</span>
-                    </a>
-                    <a
+                      Call
+                    </ButtonLink>
+                    <ButtonLink
+                      variant="secondary"
+                      size="xs"
+                      leadingIcon={RiWhatsappLine}
                       href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                     >
-                      <RiWhatsappLine className="size-3.5 text-status-lime-text" aria-hidden />
-                      <span>WhatsApp</span>
-                    </a>
+                      WhatsApp
+                    </ButtonLink>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -448,7 +450,7 @@ export function LeadDetailDrawer({
               )}
 
               <Textarea
-                label="Call / Site Visit Notes (Visible to Admin)"
+                label="Notes"
                 placeholder="Record plot preference, facing, family feedback, or callback reason…"
                 value={notes}
                 onChange={setNotes}
@@ -473,7 +475,7 @@ export function LeadDetailDrawer({
                         className="rounded-xl border border-separator-border bg-background-primary-default px-3 py-2 text-caption-1-regular"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-text-primary">
+                          <span className="text-caption-1-semibold text-text-primary">
                             {act.actorName || "System"}
                           </span>
                           <span className="text-text-tertiary">
@@ -492,9 +494,10 @@ export function LeadDetailDrawer({
             <div>
               {onDelete && (
                 <Button
-                  variant="secondary"
+                  variant={confirmDelete ? "danger" : "secondary"}
                   size="small"
                   leadingIcon={RiDeleteBinLine}
+                  aria-label={confirmDelete ? `Confirm delete ${lead.name}` : `Delete ${lead.name}`}
                   onClick={async () => {
                     if (!confirmDelete) {
                       setConfirmDelete(true);
@@ -504,7 +507,7 @@ export function LeadDetailDrawer({
                     close();
                   }}
                 >
-                  {confirmDelete ? "Confirm Delete" : "Delete Lead"}
+                  {confirmDelete ? "Confirm" : "Delete"}
                 </Button>
               )}
             </div>
@@ -563,7 +566,7 @@ export function LeadDetailDrawer({
                   close();
                 }}
               >
-                Save &amp; Update Admin
+                Update
               </Button>
             </div>
           </DrawerFooter>

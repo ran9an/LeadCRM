@@ -5,6 +5,7 @@ import { RiMailLine, RiPhoneLine } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
 import { SearchField } from "@/components/base/search-field/search-field";
+import { ScrollFade, useScrollFade } from "@/components/foundations/scroll-fade/scroll-fade";
 import { matchesLeadQuery, STAGE_CONFIG, type Lead } from "@/data/crm-data";
 import { useDismissOnOutsidePress } from "@/utils/use-dismiss-on-outside-press";
 
@@ -28,6 +29,7 @@ export function LeadSearchBar({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fade = useScrollFade();
 
   useDismissOnOutsidePress(open, () => setOpen(false), [containerRef]);
 
@@ -75,55 +77,61 @@ export function LeadSearchBar({
               No assigned leads match &ldquo;{trimmed}&rdquo;.
             </div>
           ) : (
-            <div className="flex max-h-80 flex-col gap-1 overflow-y-auto">
-              {matches.map((lead) => {
-                const stageMeta = STAGE_CONFIG[lead.stage];
-                return (
-                  <button
-                    key={lead.id}
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    onClick={() => {
-                      onSelectLead(lead);
-                      setOpen(false);
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-background-primary-hover focus-visible:bg-background-primary-hover focus-visible:outline-none"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Avatar
-                        size="sm"
-                        color={lead.avatarColor}
-                        initials={getInitials(lead.name)}
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-body-medium text-text-primary">
-                            {lead.name}
-                          </span>
-                          <span className="text-caption-1-regular text-text-tertiary">
-                            {lead.project}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 text-caption-1-regular text-text-tertiary">
-                          <span dir="ltr" className="inline-flex items-center gap-1">
-                            <RiPhoneLine className="size-3.5 shrink-0" aria-hidden />
-                            {lead.phone}
-                          </span>
-                          <span dir="ltr" className="inline-flex items-center gap-1 truncate">
-                            <RiMailLine className="size-3.5 shrink-0" aria-hidden />
-                            {lead.email}
-                          </span>
+            <div className="relative">
+              <div
+                onScroll={fade.onScroll}
+                className="flex max-h-80 flex-col gap-1 overflow-y-auto"
+              >
+                {matches.map((lead) => {
+                  const stageMeta = STAGE_CONFIG[lead.stage];
+                  return (
+                    <button
+                      key={lead.id}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      onClick={() => {
+                        onSelectLead(lead);
+                        setOpen(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-background-primary-hover focus-visible:bg-background-primary-hover focus-visible:outline-none"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar
+                          size="sm"
+                          color={lead.avatarColor}
+                          initials={getInitials(lead.name)}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-body-medium text-text-primary">
+                              {lead.name}
+                            </span>
+                            <span className="text-caption-1-regular text-text-tertiary">
+                              {lead.project}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-caption-1-regular text-text-tertiary">
+                            <span dir="ltr" className="inline-flex items-center gap-1">
+                              <RiPhoneLine className="size-3.5 shrink-0" aria-hidden />
+                              {lead.phone}
+                            </span>
+                            <span dir="ltr" className="inline-flex items-center gap-1 truncate">
+                              <RiMailLine className="size-3.5 shrink-0" aria-hidden />
+                              {lead.email}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <Chip variant="bold" color={stageMeta.chipColor}>
-                      {stageMeta.label}
-                    </Chip>
-                  </button>
-                );
-              })}
+                      <Chip variant="bold" color={stageMeta.chipColor}>
+                        {stageMeta.label}
+                      </Chip>
+                    </button>
+                  );
+                })}
+              </div>
+              <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />
             </div>
           )}
         </div>

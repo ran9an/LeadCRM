@@ -147,7 +147,7 @@ export function UnifiedFilterControl({
         <span className="inline-flex items-center gap-1.5">
           <span>Filter</span>
           {activeCount > 0 && (
-            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-background-primary-default/20 px-1.5 py-0.5 text-caption-1-semibold tabular-nums">
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-text-white/20 px-1.5 py-0.5 text-caption-1-semibold text-text-white tabular-nums">
               {activeCount}
             </span>
           )}
@@ -211,7 +211,7 @@ export function UnifiedFilterControl({
                         className={cx(
                           "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                           selected
-                            ? "border-accent-600 bg-accent-600 text-white"
+                            ? "border-accent-600 bg-accent-600 text-text-white"
                             : "border-border-button-default bg-background-primary-default text-text-secondary hover:border-border-button-hover hover:bg-background-primary-hover",
                         )}
                       >
@@ -366,7 +366,7 @@ export function UnifiedFilterControl({
                   disabled={activeCount === 0}
                   onClick={onResetAll}
                 >
-                  Reset All
+                  Reset
                 </Button>
                 <Button
                   variant="primary"

@@ -210,7 +210,7 @@ export function PipelineBoardView({
                     className="w-full"
                     onClick={() => showMoreInStage(stage, stageLeads.length)}
                   >
-                    Show {Math.min(STAGE_WINDOW, remaining)} more ({remaining} left)
+                    Load more ({remaining})
                   </Button>
                 )}
 
@@ -221,7 +221,7 @@ export function PipelineBoardView({
                     className="w-full"
                     onClick={() => resetStageLimit(stage)}
                   >
-                    Collapse to first {STAGE_WINDOW}
+                    Collapse
                   </Button>
                 )}
               </div>

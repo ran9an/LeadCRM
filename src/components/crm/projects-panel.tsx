@@ -387,7 +387,7 @@ export function ProjectsPanel({
               Aloka Plot Projects Directory
             </h2>
             <Chip variant="subtle" color="blue">
-              {projects.length} {projects.length === 1 ? "Project" : "Projects"}
+              {`${projects.length} ${projects.length === 1 ? "Project" : "Projects"}`}
             </Chip>
             <Chip variant="subtle" color="lime">
               {totalAvailable} Plots Available
@@ -416,7 +416,7 @@ export function ProjectsPanel({
               leadingIcon={RiAddLine}
               onClick={openCreateModal}
             >
-              Add Project
+              Add
             </Button>
           )}
         </div>
@@ -470,7 +470,7 @@ export function ProjectsPanel({
                             {project.status}
                           </Chip>
                           <Chip variant="subtle" color="neutral">
-                            {leadCount} {leadCount === 1 ? "Lead" : "Leads"}
+                            {`${leadCount} ${leadCount === 1 ? "Lead" : "Leads"}`}
                           </Chip>
                         </div>
                         <p className="mt-0.5 flex items-center gap-1 text-caption-1-regular text-text-tertiary">
@@ -560,7 +560,7 @@ export function ProjectsPanel({
                             )
                           }
                         >
-                          Google Map
+                          Map
                         </Button>
                       )}
                       {project.brochureUrl && (
@@ -685,7 +685,7 @@ export function ProjectsPanel({
                 </div>
 
                 <div className="rounded-xl border border-separator-border bg-background-secondary-default/70 px-3 py-2 text-caption-1-regular text-text-secondary">
-                  <span className="font-medium text-text-primary">Quick Pitch: </span>
+                  <span className="text-caption-1-semibold text-text-primary">Quick Pitch: </span>
                   {project.highlights}
                 </div>
               </article>
@@ -707,7 +707,7 @@ export function ProjectsPanel({
               title={editingProject ? `Edit ${editingProject.name}` : "Add New Plot Project"}
               description="Add project photos, Google Map link, brochure, layout plan, nearby locations, and amenities."
             />
-            <ModalBody className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+            <ModalBody className="flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label="Project Name"
@@ -813,9 +813,9 @@ export function ProjectsPanel({
                     <RiImageAddLine className="size-4 text-foreground-icon-secondary" aria-hidden />
                     <span>Project Pictures</span>
                   </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                     <RiUpload2Line className="size-3.5" aria-hidden />
-                    <span>Upload Photos</span>
+                    <span>Upload</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -893,7 +893,7 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Brochure (URL or PDF/Image)
                     </span>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input
@@ -923,7 +923,7 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Layout Plan (URL or Image/PDF)
                     </span>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input
@@ -974,10 +974,10 @@ export function ProjectsPanel({
                 onClick={handleSave}
               >
                 {uploadingAsset
-                  ? "Uploading media…"
+                  ? "Uploading…"
                   : editingProject
-                    ? "Save Project"
-                    : "Publish Project"}
+                    ? "Save"
+                    : "Publish"}
               </Button>
             </ModalFooter>
           </>

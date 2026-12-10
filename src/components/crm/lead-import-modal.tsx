@@ -282,12 +282,15 @@ export function LeadImportModal({
             title="Import Existing Leads (Google Sheets / CSV)"
             description="Copy rows directly from Google Sheets (including the header row) and paste below, or upload an exported .csv file."
           />
-          <ModalBody className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+          <ModalBody className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-button-default bg-background-secondary-default px-3 py-1.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover">
-                  <RiUpload2Line className="size-4" aria-hidden />
-                  <span>Upload .csv / .tsv</span>
+                <label
+                  title="Upload .csv or .tsv file"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-primary-default px-2.5 text-body-medium text-text-primary shadow-xs hover:border-border-button-hover hover:bg-background-primary-hover focus-within:ring-2 focus-within:ring-border-focus-ring focus-within:ring-offset-2"
+                >
+                  <RiUpload2Line className="size-[18px]" aria-hidden />
+                  <span>Upload</span>
                   <input
                     type="file"
                     accept=".csv,.tsv,.txt"
@@ -301,7 +304,7 @@ export function LeadImportModal({
                   leadingIcon={RiDownload2Line}
                   onClick={handleDownloadTemplate}
                 >
-                  Sample Template
+                  Template
                 </Button>
               </div>
               <span className="flex items-center gap-1 text-caption-1-regular text-text-tertiary">
@@ -401,7 +404,9 @@ export function LeadImportModal({
             >
               {importing
                 ? "Importing…"
-                : `Import ${parsedPreview.ready.length} Leads`}
+                : parsedPreview.ready.length > 0
+                  ? `Import (${parsedPreview.ready.length})`
+                  : "Import"}
             </Button>
           </ModalFooter>
         </>

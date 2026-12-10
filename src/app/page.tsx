@@ -24,7 +24,6 @@ import { RevenueChartCard } from "@/components/application/dashboard/revenue-cha
 import { StatCards, type Stat } from "@/components/application/dashboard/stat-cards";
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
-import { IconButton } from "@/components/base/buttons/icon-button";
 import { Drawer } from "@/components/base/drawer/drawer";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
 import { ActivityFeedCard } from "@/components/crm/activity-feed-card";
@@ -630,15 +629,15 @@ export default function SalesRepCrmPage() {
       </a>
 
       {/* Desktop floating sidebar */}
-      <div className="hidden shrink-0 lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-32px)]">
-        <SalesRepSidebar
-          items={navItems}
-          selected={activeSection}
-          rep={currentUser}
-          onSignOut={handleSignOut}
-          onOpenProfile={() => setProfileOpen(true)}
-        />
-      </div>
+      <SalesRepSidebar
+        items={navItems}
+        selected={activeSection}
+        rep={currentUser}
+        onSignOut={handleSignOut}
+        onOpenProfile={() => setProfileOpen(true)}
+        onSelectSection={(key) => setActiveSection(key as CrmSection)}
+        className="hidden lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-32px)]"
+      />
 
       {/* Mobile navigation drawer */}
       <Drawer
@@ -658,6 +657,7 @@ export default function SalesRepCrmPage() {
               rep={currentUser}
               onSignOut={handleSignOut}
               onOpenProfile={() => setProfileOpen(true)}
+              onSelectSection={(key) => setActiveSection(key as CrmSection)}
             />
           </div>
         )}
@@ -668,8 +668,10 @@ export default function SalesRepCrmPage() {
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-4 py-3 shadow-xs">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <IconButton
-              icon={RiMenuLine}
+            <Button
+              variant="secondary"
+              iconOnly
+              leadingIcon={RiMenuLine}
               size="small"
               className="lg:hidden"
               aria-label="Open navigation menu"
@@ -733,18 +735,20 @@ export default function SalesRepCrmPage() {
                 variant="secondary"
                 size="small"
                 leadingIcon={RiUpload2Line}
+                title="Import leads from Google Sheets or CSV"
                 onClick={() => setImportOpen(true)}
               >
-                Import Sheet / CSV
+                Import
               </Button>
             )}
             <Button
               variant="primary"
               size="small"
               leadingIcon={RiAddLine}
+              title={isAdmin ? "Add and assign lead" : "Log walk-in or referral lead"}
               onClick={() => setNewLeadOpen(true)}
             >
-              {isAdmin ? "Add & Assign Lead" : "Log Walk-in / Referral"}
+              Add Lead
             </Button>
           </div>
         </header>
@@ -841,7 +845,7 @@ export default function SalesRepCrmPage() {
                   leadingIcon={RiFilterOffLine}
                   onClick={resetAllFilters}
                 >
-                  Reset all
+                  Clear
                 </Button>
               </div>
             )}

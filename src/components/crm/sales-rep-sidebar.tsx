@@ -12,7 +12,6 @@ import { ThemeToggle } from "@/components/application/theme/theme-toggle";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Counter } from "@/components/base/badges/counter";
 import { Button } from "@/components/base/buttons/button";
-import { IconButton } from "@/components/base/buttons/icon-button";
 import { AlokaBrandLogo } from "@/components/crm/aloka-brand-logo";
 import type { CrmUser } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
@@ -50,7 +49,7 @@ function SalesNavRow({
         "flex items-center justify-between overflow-hidden rounded-2lg p-2 transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
         collapsed ? "w-9" : "w-full",
         isSelected
-          ? "bg-linear-to-b from-accent-500 to-accent-600 shadow-nav-selected"
+          ? "bg-accent-600 bg-linear-to-b from-accent-500 to-accent-600 shadow-nav-selected"
           : "hover:bg-background-secondary-hover",
       )}
     >
@@ -58,7 +57,7 @@ function SalesNavRow({
         <Icon
           className={cx(
             "size-5 shrink-0",
-            isSelected ? "text-white" : "text-foreground-icon-secondary",
+            isSelected ? "text-text-white" : "text-foreground-icon-secondary",
           )}
           aria-hidden
         />
@@ -66,7 +65,7 @@ function SalesNavRow({
           <span
             className={cx(
               "text-body-medium whitespace-nowrap",
-              isSelected ? "text-white" : "text-text-secondary",
+              isSelected ? "text-text-white" : "text-text-secondary",
             )}
           >
             {label}
@@ -74,7 +73,7 @@ function SalesNavRow({
         )}
       </span>
       {!collapsed && badge !== undefined && badge !== 0 && (
-        <Counter className={isSelected ? "bg-white/20 text-white" : undefined}>
+        <Counter className={isSelected ? "bg-text-white/20 text-text-white" : undefined}>
           {badge}
         </Counter>
       )}
@@ -88,16 +87,20 @@ export function SalesRepSidebar({
   rep,
   onSignOut,
   onOpenProfile,
+  onSelectSection,
   mobile = false,
   onClose,
+  className,
 }: {
   items: DashboardNavItem[];
   selected: string;
   rep: CrmUser;
   onSignOut: () => void;
   onOpenProfile?: () => void;
+  onSelectSection?: (key: string) => void;
   mobile?: boolean;
   onClose?: () => void;
+  className?: string;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const isAdmin = rep.role === "Admin";
@@ -106,8 +109,9 @@ export function SalesRepSidebar({
     <aside
       aria-label="Sales Representative navigation"
       className={cx(
-        "flex h-full flex-col justify-between overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default p-3 shadow-xs",
+        "flex h-full shrink-0 flex-col justify-between overflow-hidden rounded-3xl border border-border-button-default bg-background-secondary-default p-3 shadow-xs",
         mobile ? "w-full" : collapsed ? "w-[62px]" : "w-[260px]",
+        className,
       )}
     >
       {/* Top workspace header (Sales Rep scoped — no Admin/Manage controls) */}
@@ -132,21 +136,21 @@ export function SalesRepSidebar({
           </div>
 
           {mobile ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="small"
+              iconOnly
+              leadingIcon={RiCloseLine}
               aria-label="Close navigation"
               onClick={onClose}
-              className="cursor-pointer text-foreground-icon-secondary"
-            >
-              <RiCloseLine className="size-5" aria-hidden />
-            </button>
+            />
           ) : (
             <button
               type="button"
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-expanded={!collapsed}
               onClick={() => setCollapsed((prev) => !prev)}
-              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover"
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
               <RiSideBarFill
                 className={cx(
@@ -169,7 +173,10 @@ export function SalesRepSidebar({
               isSelected={selected === item.key}
               collapsed={collapsed && !mobile}
               href={item.href}
-              onSelect={mobile ? onClose : undefined}
+              onSelect={() => {
+                onSelectSection?.(item.key);
+                if (mobile) onClose?.();
+              }}
             />
           ))}
         </nav>
@@ -218,8 +225,10 @@ export function SalesRepSidebar({
               )}
             </button>
             {(!collapsed || mobile) && onOpenProfile && (
-              <IconButton
-                icon={RiSettings3Line}
+              <Button
+                variant="secondary"
+                iconOnly
+                leadingIcon={RiSettings3Line}
                 size="small"
                 aria-label="Profile settings"
                 title="Profile & password settings"
@@ -232,8 +241,10 @@ export function SalesRepSidebar({
           </div>
 
           {collapsed && !mobile ? (
-            <IconButton
-              icon={RiLogoutBoxRLine}
+            <Button
+              variant="secondary"
+              iconOnly
+              leadingIcon={RiLogoutBoxRLine}
               size="small"
               aria-label="Sign out"
               onClick={onSignOut}
@@ -246,7 +257,7 @@ export function SalesRepSidebar({
               onClick={onSignOut}
               className="w-full justify-center"
             >
-              Sign Out
+              Sign out
             </Button>
           )}
         </div>
