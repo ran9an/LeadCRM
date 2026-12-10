@@ -1046,6 +1046,7 @@ export default function SalesRepCrmPage() {
         onCreateReminder={createReminder}
         onDelete={isAdmin ? deleteLead : undefined}
         salesReps={isAdmin ? salesReps : undefined}
+        existingLeads={leads}
         projectNames={projectNames}
         activities={selectedLeadActivities}
       />

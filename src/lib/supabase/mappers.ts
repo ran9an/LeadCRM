@@ -55,6 +55,7 @@ export interface DbLeadRow {
   phone: string;
   email: string;
   city: string;
+  address?: string | null;
   source: LeadSource;
   stage: LeadStage;
   qualification: QualificationStatus;
@@ -194,6 +195,7 @@ export function mapDbLead(row: DbLeadRow): Lead {
     phone: row.phone,
     email: row.email,
     city: row.city,
+    address: row.address ?? "",
     source: row.source,
     stage: row.stage,
     qualification: row.qualification,
@@ -220,6 +222,7 @@ export function mapLeadToDb(lead: Lead): DbLeadRow {
     phone: lead.phone,
     email: lead.email,
     city: lead.city,
+    address: lead.address?.trim() ?? "",
     source: lead.source,
     stage: lead.stage,
     qualification: lead.qualification,

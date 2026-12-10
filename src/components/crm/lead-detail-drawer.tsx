@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import {
   RiCalendarLine,
+  RiCheckLine,
   RiDeleteBinLine,
+  RiEditLine,
   RiHistoryLine,
+  RiHome4Line,
   RiMailLine,
   RiMapPinLine,
   RiPhoneLine,
@@ -30,6 +33,7 @@ import {
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
   STAGE_CONFIG,
+  normalizePhoneDigits,
   type CallDisposition,
   type FollowUpReminder,
   type Lead,
@@ -94,19 +98,29 @@ export function LeadDetailDrawer({
   onCreateReminder,
   onDelete,
   salesReps,
+  existingLeads = [],
   projectNames = DEFAULT_PROJECT_NAMES,
   activities = [],
 }: {
   lead: Lead | null;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (updated: Lead) => void;
+  onSave: (updated: Lead) => Promise<boolean | void> | boolean | void;
   onCreateReminder?: (reminder: FollowUpReminder) => Promise<void> | void;
   onDelete?: (leadId: string) => Promise<void> | void;
   salesReps?: SalesRep[];
+  existingLeads?: Lead[];
   projectNames?: PlotProject[];
   activities?: LeadActivity[];
 }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [city, setCity] = useState("");
+  const [address, setAddress] = useState("");
+  const [editingContact, setEditingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
   const [callOutcome, setCallOutcome] = useState<CallDisposition>("Not Called Yet");
@@ -126,6 +140,14 @@ export function LeadDetailDrawer({
 
   useEffect(() => {
     if (lead) {
+      setName(lead.name);
+      setPhone(lead.phone);
+      setEmail(lead.email);
+      setCity(lead.city);
+      setAddress(lead.address ?? "");
+      setEditingContact(false);
+      setContactError(null);
+      setSaving(false);
       setStage(lead.stage);
       setQualification(lead.qualification);
       setCallOutcome(lead.lastCallOutcome);
@@ -153,85 +175,210 @@ export function LeadDetailDrawer({
   const stageMeta = STAGE_CONFIG[stage];
   const qualMeta = QUALIFICATION_CONFIG[qualification];
 
+  const normalizedEditedPhone = normalizePhoneDigits(phone);
+  const duplicatePhoneLead =
+    normalizedEditedPhone.length === 10
+      ? existingLeads.find(
+          (other) =>
+            other.id !== lead.id &&
+            normalizePhoneDigits(other.phone) === normalizedEditedPhone,
+        )
+      : undefined;
+
+  const contactDirty =
+    name.trim() !== lead.name.trim() ||
+    phone.trim() !== lead.phone.trim() ||
+    email.trim() !== lead.email.trim() ||
+    city.trim() !== lead.city.trim() ||
+    address.trim() !== (lead.address ?? "").trim();
+
   return (
     <Drawer
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       placement="end"
       size="md"
-      aria-label={`Lead details for ${lead.name}`}
+      aria-label={`Lead details for ${name.trim() || lead.name}`}
     >
       {({ close }) => (
         <>
           <DrawerHeader
-            title={lead.name}
-            description={`${lead.id} (${lead.city}) — Assigned by ${lead.assignedBy}`}
+            title={name.trim() || lead.name}
+            description={`${lead.id}${city.trim() ? ` (${city.trim()})` : ""} — Assigned by ${lead.assignedBy}`}
           />
           <DrawerBody className="flex flex-col gap-4">
             {/* Lead summary + Contact Details */}
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
-              <div className="flex items-center gap-3">
-                <Avatar
-                  size="lg"
-                  color={lead.avatarColor}
-                  initials={getInitials(lead.name)}
-                />
-                <div className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Chip variant="bold" color={stageMeta.chipColor}>
-                      {stageMeta.label}
-                    </Chip>
-                    <Chip variant="caption" color={qualMeta.chipColor}>
-                      {qualMeta.label}
-                    </Chip>
-                    <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
-                      {lead.source}
-                    </Chip>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    size="lg"
+                    color={lead.avatarColor}
+                    initials={getInitials(name.trim() || lead.name)}
+                  />
+                  <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Chip variant="bold" color={stageMeta.chipColor}>
+                        {stageMeta.label}
+                      </Chip>
+                      <Chip variant="caption" color={qualMeta.chipColor}>
+                        {qualMeta.label}
+                      </Chip>
+                      <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
+                        {lead.source}
+                      </Chip>
+                      {contactDirty && !editingContact && (
+                        <Chip variant="subtle" color="orange">
+                          Edited
+                        </Chip>
+                      )}
+                    </div>
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Assigned: {lead.assignedAt}
+                    </p>
                   </div>
-                  <p className="text-caption-1-regular text-text-tertiary">
-                    Assigned: {lead.assignedAt}
-                  </p>
                 </div>
+
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  leadingIcon={editingContact ? RiCheckLine : RiEditLine}
+                  onClick={() => {
+                    setContactError(null);
+                    setEditingContact((prev) => !prev);
+                  }}
+                >
+                  {editingContact ? "Done" : "Edit"}
+                </Button>
               </div>
 
               <Divider />
 
-              <div className="flex flex-col gap-2 text-body-regular text-text-secondary">
-                <div className="flex items-center justify-between gap-2">
+              {editingContact ? (
+                <div className="flex flex-col gap-3">
+                  <Input
+                    label="Full Name"
+                    isRequired
+                    placeholder="Lead full name"
+                    value={name}
+                    onChange={(v) => {
+                      setName(v);
+                      if (contactError) setContactError(null);
+                    }}
+                  />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input
+                      label="Phone Number"
+                      isRequired
+                      placeholder="+91 98450 00000"
+                      value={phone}
+                      onChange={(v) => {
+                        setPhone(v);
+                        if (contactError) setContactError(null);
+                      }}
+                    />
+                    <Input
+                      label="Email"
+                      type="email"
+                      placeholder="name@example.com"
+                      value={email}
+                      onChange={(v) => {
+                        setEmail(v);
+                        if (contactError) setContactError(null);
+                      }}
+                    />
+                  </div>
+                  {duplicatePhoneLead && (
+                    <p className="text-caption-1-medium text-status-orange-text">
+                      Note: {duplicatePhoneLead.name} ({duplicatePhoneLead.id}) also uses this phone number.
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Input
+                      label="City"
+                      placeholder="e.g. Bengaluru"
+                      value={city}
+                      onChange={setCity}
+                    />
+                    <Input
+                      label="Address"
+                      placeholder="Street, area, or landmark"
+                      value={address}
+                      onChange={setAddress}
+                    />
+                  </div>
+                  {contactError && (
+                    <p role="alert" className="text-caption-1-medium text-text-error-primary">
+                      {contactError}
+                    </p>
+                  )}
+                  {contactDirty && (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setName(lead.name);
+                          setPhone(lead.phone);
+                          setEmail(lead.email);
+                          setCity(lead.city);
+                          setAddress(lead.address ?? "");
+                          setContactError(null);
+                        }}
+                      >
+                        Reset
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2 text-body-regular text-text-secondary">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                      <span dir="ltr" className="text-body-medium text-text-primary">
+                        {phone.trim() || "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <ButtonLink
+                        variant="secondary"
+                        size="xs"
+                        leadingIcon={RiPhoneLine}
+                        href={`tel:${phone.replace(/\s+/g, "")}`}
+                      >
+                        Call
+                      </ButtonLink>
+                      <ButtonLink
+                        variant="secondary"
+                        size="xs"
+                        leadingIcon={RiWhatsappLine}
+                        href={`https://wa.me/${phone.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        WhatsApp
+                      </ButtonLink>
+                    </div>
+                  </div>
                   <div className="flex items-center gap-2.5">
-                    <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                    <span dir="ltr" className="text-body-medium text-text-primary">{lead.phone}</span>
+                    <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                    <span dir="ltr">{email.trim() || "—"}</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <ButtonLink
-                      variant="secondary"
-                      size="xs"
-                      leadingIcon={RiPhoneLine}
-                      href={`tel:${lead.phone.replace(/\s+/g, "")}`}
-                    >
-                      Call
-                    </ButtonLink>
-                    <ButtonLink
-                      variant="secondary"
-                      size="xs"
-                      leadingIcon={RiWhatsappLine}
-                      href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      WhatsApp
-                    </ButtonLink>
+                  {(address.trim() || city.trim()) && (
+                    <div className="flex items-start gap-2.5">
+                      <RiHome4Line className="mt-0.5 size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                      <span>
+                        {[address.trim(), city.trim()].filter(Boolean).join(", ")}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2.5">
+                    <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                    <span>Last contact: {lead.lastContact}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                  <span dir="ltr">{lead.email}</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                  <span>Last contact: {lead.lastContact}</span>
-                </div>
-              </div>
+              )}
             </div>
 
             <Divider />
@@ -517,56 +664,95 @@ export function LeadDetailDrawer({
               </Button>
               <Button
                 variant="primary"
+                disabled={saving}
                 onClick={async () => {
-                  const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
-                  onSave({
-                    ...lead,
-                    stage,
-                    qualification,
-                    lastCallOutcome: callOutcome,
-                    project,
-                    plotSize,
-                    assignedTo: targetRep,
-                    nextFollowUp: nextFollowUp.trim() || "Updated",
-                    followUpUrgency:
-                      stage === "Booked" || stage === "Not Interested"
-                        ? "None"
-                        : reminderDue === "Today" && addReminder
-                          ? "Due Today"
-                          : lead.followUpUrgency === "None"
-                            ? "Upcoming"
-                            : lead.followUpUrgency,
-                    lastContact: "Just now",
-                    siteVisit: {
-                      status: visitStatus,
-                      date: visitDate || undefined,
-                      time: visitTime || undefined,
-                      project,
-                      pickupRequired,
-                    },
-                    notes,
-                  });
-                  if (addReminder && onCreateReminder) {
-                    await onCreateReminder({
-                      id: `REM-${Date.now()}`,
-                      assignedTo: targetRep,
-                      leadId: lead.id,
-                      leadName: lead.name,
-                      phone: lead.phone,
-                      project,
-                      source: lead.source,
-                      type: reminderType,
-                      title: `${nextFollowUp.trim() || `${reminderType} follow-up`} — ${lead.name}`,
-                      dueLabel: reminderDue,
-                      time: nextFollowUp.trim() || reminderDue,
-                      urgent: reminderDue === "Today",
-                      completed: false,
-                    });
+                  const trimmedName = name.trim();
+                  const trimmedPhone = phone.trim();
+                  const trimmedEmail = email.trim();
+                  const trimmedCity = city.trim();
+                  const trimmedAddress = address.trim();
+
+                  if (!trimmedName) {
+                    setEditingContact(true);
+                    setContactError("Lead name is required.");
+                    return;
                   }
-                  close();
+                  if (trimmedPhone.replace(/\D/g, "").length < 7) {
+                    setEditingContact(true);
+                    setContactError("Enter a valid phone number (at least 7 digits).");
+                    return;
+                  }
+                  if (
+                    trimmedEmail &&
+                    trimmedEmail !== "not-provided@prospect.in" &&
+                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+                  ) {
+                    setEditingContact(true);
+                    setContactError("Enter a valid email address.");
+                    return;
+                  }
+
+                  setContactError(null);
+                  setSaving(true);
+                  try {
+                    const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
+                    const saved = await onSave({
+                      ...lead,
+                      name: trimmedName,
+                      phone: trimmedPhone,
+                      email: trimmedEmail || "not-provided@prospect.in",
+                      city: trimmedCity || "Bengaluru",
+                      address: trimmedAddress,
+                      stage,
+                      qualification,
+                      lastCallOutcome: callOutcome,
+                      project,
+                      plotSize,
+                      assignedTo: targetRep,
+                      nextFollowUp: nextFollowUp.trim() || "Updated",
+                      followUpUrgency:
+                        stage === "Booked" || stage === "Not Interested"
+                          ? "None"
+                          : reminderDue === "Today" && addReminder
+                            ? "Due Today"
+                            : lead.followUpUrgency === "None"
+                              ? "Upcoming"
+                              : lead.followUpUrgency,
+                      lastContact: "Just now",
+                      siteVisit: {
+                        status: visitStatus,
+                        date: visitDate || undefined,
+                        time: visitTime || undefined,
+                        project,
+                        pickupRequired,
+                      },
+                      notes,
+                    });
+                    if (saved === false) return;
+                    if (addReminder && onCreateReminder) {
+                      await onCreateReminder({
+                        id: `REM-${Date.now()}`,
+                        assignedTo: targetRep,
+                        leadId: lead.id,
+                        leadName: trimmedName,
+                        phone: trimmedPhone,
+                        project,
+                        source: lead.source,
+                        type: reminderType,
+                        title: `${nextFollowUp.trim() || `${reminderType} follow-up`} — ${trimmedName}`,
+                        dueLabel: reminderDue,
+                        time: nextFollowUp.trim() || reminderDue,
+                        urgent: reminderDue === "Today",
+                        completed: false,
+                      });
+                    }
+                    close();
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
               >
-                Update
+                {saving ? "Updating…" : "Update"}
               </Button>
             </div>
           </DrawerFooter>

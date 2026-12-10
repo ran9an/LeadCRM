@@ -434,7 +434,8 @@ export function useCrmRealtime() {
     }
   };
 
-  const saveLead = async (updated: Lead) => {
+  const saveLead = async (updated: Lead): Promise<boolean> => {
+    const prevLead = leads.find((l) => l.id === updated.id);
     const supabase = getSupabaseBrowserClient();
     const dbPayload = mapLeadToDb(updated);
     const { error } = await supabase
@@ -443,17 +444,66 @@ export function useCrmRealtime() {
       .eq("id", updated.id);
     if (error) {
       toast.error("Failed to save lead", { description: error.message });
-      return;
+      return false;
     }
+
     setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
-    await logActivity(
-      updated.id,
-      "call",
-      `${updated.stage} (${updated.qualification}) · ${updated.lastCallOutcome}`,
-    );
+
+    if (prevLead && (prevLead.name !== updated.name || prevLead.phone !== updated.phone)) {
+      await supabase
+        .from("reminders")
+        .update({ lead_name: updated.name, phone: updated.phone })
+        .eq("lead_id", updated.id);
+      setReminders((prev) =>
+        prev.map((r) =>
+          r.leadId === updated.id
+            ? { ...r, leadName: updated.name, phone: updated.phone }
+            : r,
+        ),
+      );
+    }
+
+    const changedContactFields: string[] = [];
+    if (prevLead) {
+      if (prevLead.name !== updated.name) changedContactFields.push("Name");
+      if (prevLead.phone !== updated.phone) changedContactFields.push("Phone");
+      if (prevLead.email !== updated.email) changedContactFields.push("Email");
+      if (prevLead.city !== updated.city) changedContactFields.push("City");
+      if ((prevLead.address ?? "") !== (updated.address ?? "")) {
+        changedContactFields.push("Address");
+      }
+    }
+
+    const statusChanged =
+      !prevLead ||
+      prevLead.stage !== updated.stage ||
+      prevLead.qualification !== updated.qualification ||
+      prevLead.lastCallOutcome !== updated.lastCallOutcome ||
+      prevLead.notes !== updated.notes ||
+      prevLead.siteVisit.status !== updated.siteVisit.status;
+
+    if (changedContactFields.length > 0) {
+      await logActivity(
+        updated.id,
+        "contact_updated",
+        `Updated contact details (${changedContactFields.join(", ")})`,
+      );
+    }
+    if (statusChanged) {
+      await logActivity(
+        updated.id,
+        "call",
+        `${updated.stage} (${updated.qualification}) · ${updated.lastCallOutcome}`,
+      );
+    }
+
     toast.success("Synced in real time", {
-      description: `${updated.name} updated to ${updated.stage} (${updated.qualification}).`,
+      description:
+        changedContactFields.length > 0 && !statusChanged
+          ? `${updated.name} contact details updated.`
+          : `${updated.name} updated to ${updated.stage} (${updated.qualification}).`,
     });
+    return true;
   };
 
   const changeStage = async (leadId: string, nextStage: LeadStage) => {

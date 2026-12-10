@@ -139,6 +139,7 @@ export interface Lead {
   phone: string;
   email: string;
   city: string;
+  address?: string;
   source: LeadSource;
   stage: LeadStage;
   qualification: QualificationStatus;
@@ -197,6 +198,7 @@ export function matchesLeadQuery(lead: Lead, rawQuery: string): boolean {
     lead.email.toLowerCase().includes(q) ||
     lead.project.toLowerCase().includes(q) ||
     lead.city.toLowerCase().includes(q) ||
+    (lead.address ?? "").toLowerCase().includes(q) ||
     lead.id.toLowerCase().includes(q)
   );
 }

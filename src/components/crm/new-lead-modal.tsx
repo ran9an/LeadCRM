@@ -59,6 +59,7 @@ export function NewLeadModal({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("Bengaluru");
+  const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
   const [source, setSource] = useState<LeadSource>("Referral");
   const [project, setProject] = useState<PlotProject>(
@@ -75,6 +76,7 @@ export function NewLeadModal({
     setName("");
     setPhone("");
     setCity("Bengaluru");
+    setAddress("");
     setEmail("");
     setSource("Referral");
     setProject(projectNames[0] ?? DEFAULT_PROJECT_NAMES[0]);
@@ -129,6 +131,13 @@ export function NewLeadModal({
                 onChange={setEmail}
               />
             </div>
+
+            <Input
+              label="Address (Optional)"
+              placeholder="Street, area, or landmark"
+              value={address}
+              onChange={setAddress}
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Select
@@ -234,6 +243,7 @@ export function NewLeadModal({
                   phone: phone.trim(),
                   email: email.trim() || "not-provided@prospect.in",
                   city: city.trim() || "Bengaluru",
+                  address: address.trim(),
                   source,
                   stage: "New",
                   qualification,

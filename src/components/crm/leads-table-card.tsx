@@ -337,7 +337,7 @@ export function LeadsTableCard({
                   <DropdownGroup>
                     <DropdownItem onSelect={() => onSelectLead(lead)}>
                       <RiCalendarCheckLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                      <span>Update call &amp; site visit</span>
+                      <span>Edit lead</span>
                     </DropdownItem>
                     <DropdownItem
                       onSelect={() => {
