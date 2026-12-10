@@ -464,7 +464,7 @@ export function LeadSourcesPanel({
             <Tab id="portals" icon={RiHome4Line}>Magicbricks / 99acres / Housing</Tab>
             <Tab id="meta" icon={RiMegaphoneLine}>Meta Lead Ads (Direct)</Tab>
             <Tab id="google" icon={RiCodeSSlashLine}>Google Ads</Tab>
-            <Tab id="whatsapp" icon={RiWhatsappLine}>WhatsApp Cloud API</Tab>
+            <Tab id="whatsapp" icon={RiWhatsappLine}>WhatsApp / OpenWA CTWA</Tab>
           </TabList>
 
           {/* Website Forms */}
@@ -647,9 +647,9 @@ export function LeadSourcesPanel({
               </div>
 
               <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
-                <li>In <strong>Meta for Developers</strong>, create a Business App, add product <strong>Webhooks</strong> (Page subscription → field <code dir="ltr">leadgen</code>), paste Callback URL <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/meta</code> and your Verify Token below.</li>
+                <li><strong>Parallel 2nd Meta App (keeps n8n untouched):</strong> In <strong>Meta for Developers</strong>, create a dedicated CRM Business App (leave your existing n8n app untouched), add product <strong>Webhooks</strong> (Page subscription → field <code dir="ltr">leadgen</code>), paste Callback URL <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/meta</code> and your Verify Token below.</li>
                 <li>In <strong>Meta Business Suite → Settings → Apps</strong>, add your App ID to your Business Manager.</li>
-                <li>In <strong>Meta Business Suite → Leads Access</strong>, grant your App permission to access your Page&apos;s leads (<code dir="ltr">leads_retrieval</code>, <code dir="ltr">pages_manage_metadata</code>).</li>
+                <li>In <strong>Meta Business Suite → Leads Access</strong>, grant your App permission to access your Page&apos;s leads (<code dir="ltr">leads_retrieval</code>, <code dir="ltr">pages_manage_metadata</code>, and <code dir="ltr">ads_read</code> for automatic campaign/ad attribution across FB &amp; IG placements).</li>
                 <li>Save your credentials below, then send a test lead using Meta&apos;s <strong>Lead Ads Testing Tool</strong>.</li>
               </ol>
 
@@ -743,16 +743,16 @@ export function LeadSourcesPanel({
             </div>
           </TabPanel>
 
-          {/* WhatsApp Cloud API */}
+          {/* WhatsApp Cloud API & Self-Hosted OpenWA (CTWA Attribution) */}
           <TabPanel id="whatsapp">
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-body-medium text-text-primary">
-                    Native Meta WhatsApp Cloud API Webhook
+                    OpenWA Gateway (CTWA Ads) &amp; WhatsApp Cloud API Webhook
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
-                    Connect WhatsApp Business directly via Meta Developer App Webhooks (no third-party BSP required) or point WATI / Interakt directly to <code dir="ltr">/api/webhooks/whatsapp</code>.
+                    Forward inbound OpenWA messages (including Meta Click-to-WhatsApp <code dir="ltr">ctwaContext.sourceId</code>) or connect Meta WhatsApp Cloud API directly to <code dir="ltr">/api/webhooks/whatsapp</code>.
                   </p>
                 </div>
                 <Button
@@ -762,8 +762,8 @@ export function LeadSourcesPanel({
                   onClick={() =>
                     copyText(
                       "wa-url",
-                      `${BASE_ORIGIN}/api/webhooks/whatsapp`,
-                      "WhatsApp Webhook URL",
+                      `${BASE_ORIGIN}/api/webhooks/whatsapp?secret=YOUR_CRM_WEBHOOK_SECRET`,
+                      "WhatsApp / OpenWA Webhook URL",
                     )
                   }
                 >
@@ -771,9 +771,9 @@ export function LeadSourcesPanel({
                 </Button>
               </div>
               <ol className="list-inside list-decimal space-y-1.5 text-caption-1-regular text-text-secondary">
-                <li>In Meta Developer App → <strong>WhatsApp → Configuration → Webhook</strong>, set Callback URL to <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/whatsapp</code>.</li>
-                <li>Set Verify Token to match your <code dir="ltr">META_VERIFY_TOKEN</code> / <code dir="ltr">CRM_WEBHOOK_SECRET</code> and subscribe to the <strong>messages</strong> webhook field.</li>
-                <li>New inbound WhatsApp chats auto-create or update leads tagged <strong>WhatsApp</strong>.</li>
+                <li><strong>OpenWA VPS Gateway (Click-to-WhatsApp Ads):</strong> Forward <code dir="ltr">onMessage</code> webhooks to <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/whatsapp</code> with header <code dir="ltr">x-webhook-secret</code> (or <code dir="ltr">?secret=...</code>). When OpenWA includes <code dir="ltr">ctwaContext.sourceId</code> (Meta <code dir="ltr">ad_id</code>), Aloka CRM resolves <code dir="ltr">campaign_id</code>, <code dir="ltr">campaign_name</code>, <code dir="ltr">adset_id</code>, and <code dir="ltr">ad_name</code> via Meta Graph API automatically and tags the lead <strong>Meta Ads</strong> (<code dir="ltr">Meta CTWA (WhatsApp)</code>).</li>
+                <li><strong>WhatsApp Cloud API (optional):</strong> In Meta Developer App → <strong>WhatsApp → Configuration → Webhook</strong>, set Callback URL to <code dir="ltr">https://crm.alokadevelopers.com/api/webhooks/whatsapp</code>, Verify Token to match <code dir="ltr">CRM_WEBHOOK_SECRET</code> / Meta Verify Token, and subscribe to <strong>messages</strong>.</li>
+                <li>Organic WhatsApp chats (no <code dir="ltr">ctwaContext</code> / <code dir="ltr">referral</code>) create or update leads tagged <strong>WhatsApp</strong> (<code dir="ltr">Direct WhatsApp</code>).</li>
               </ol>
             </div>
           </TabPanel>

@@ -72,6 +72,15 @@ export interface DbLeadRow {
   notes: string;
   avatar_color: Lead["avatarColor"];
   created_at?: string;
+  campaign_id?: string | null;
+  campaign_name?: string | null;
+  adset_id?: string | null;
+  adset_name?: string | null;
+  ad_id?: string | null;
+  ad_name?: string | null;
+  form_id?: string | null;
+  form_name?: string | null;
+  placement?: string | null;
 }
 
 export interface DbWebhookEventRow {
@@ -212,6 +221,15 @@ export function mapDbLead(row: DbLeadRow): Lead {
     notes: row.notes,
     avatarColor: row.avatar_color ?? "blue",
     createdAt: row.created_at,
+    campaignId: row.campaign_id ?? undefined,
+    campaignName: row.campaign_name ?? undefined,
+    adsetId: row.adset_id ?? undefined,
+    adsetName: row.adset_name ?? undefined,
+    adId: row.ad_id ?? undefined,
+    adName: row.ad_name ?? undefined,
+    formId: row.form_id ?? undefined,
+    formName: row.form_name ?? undefined,
+    placement: row.placement ?? undefined,
   };
 }
 
@@ -241,6 +259,15 @@ export function mapLeadToDb(lead: Lead): DbLeadRow {
     site_visit: lead.siteVisit,
     notes: lead.notes,
     avatar_color: lead.avatarColor,
+    campaign_id: lead.campaignId ?? null,
+    campaign_name: lead.campaignName ?? null,
+    adset_id: lead.adsetId ?? null,
+    adset_name: lead.adsetName ?? null,
+    ad_id: lead.adId ?? null,
+    ad_name: lead.adName ?? null,
+    form_id: lead.formId ?? null,
+    form_name: lead.formName ?? null,
+    placement: lead.placement ?? null,
   };
 }
 

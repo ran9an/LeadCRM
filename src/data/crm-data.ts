@@ -156,6 +156,15 @@ export interface Lead {
   notes: string;
   avatarColor: "neutral" | "blue" | "lime" | "pink";
   createdAt?: string;
+  campaignId?: string;
+  campaignName?: string;
+  adsetId?: string;
+  adsetName?: string;
+  adId?: string;
+  adName?: string;
+  formId?: string;
+  formName?: string;
+  placement?: string;
 }
 
 export interface FollowUpReminder {
@@ -199,6 +208,11 @@ export function matchesLeadQuery(lead: Lead, rawQuery: string): boolean {
     lead.project.toLowerCase().includes(q) ||
     lead.city.toLowerCase().includes(q) ||
     (lead.address ?? "").toLowerCase().includes(q) ||
+    (lead.campaignId ?? "").toLowerCase().includes(q) ||
+    (lead.campaignName ?? "").toLowerCase().includes(q) ||
+    (lead.adId ?? "").toLowerCase().includes(q) ||
+    (lead.adName ?? "").toLowerCase().includes(q) ||
+    (lead.placement ?? "").toLowerCase().includes(q) ||
     lead.id.toLowerCase().includes(q)
   );
 }

@@ -92,11 +92,11 @@ Provide the portal-specific URL above (`POST` JSON or form-encoded/GET callback)
 
 **Native Callback URL:** `https://crm.alokadevelopers.com/api/webhooks/meta`
 
-1. **Create Meta Business App (`developers.facebook.com`):** Create a Business-type app inside your Business Manager. Add the **Webhooks** product (`Page` object, subscribe to `leadgen` field) with Callback URL `https://crm.alokadevelopers.com/api/webhooks/meta` and your Verify Token.
+1. **Create a Parallel Meta Business App (`developers.facebook.com`):** Create a dedicated CRM Business App inside your Business Manager (keeping any existing n8n Meta App untouched). Add the **Webhooks** product (`Page` object, subscribe to `leadgen` field) with Callback URL `https://crm.alokadevelopers.com/api/webhooks/meta` and your Verify Token.
 2. **Add App to Business Manager:** In **Meta Business Suite → Settings → Apps → Add → Connect an App ID**, connect your Meta App ID.
-3. **Grant Leads Access:** In **Meta Business Suite → Settings → Leads Access**, confirm your Meta App has permission to read leads for your Facebook Page (`leads_retrieval`, `pages_manage_metadata`).
-4. **Save Tokens in Aloka CRM (`#sources → Meta Lead Ads`):** Paste your **App ID**, **App Secret**, **Verify Token**, **Page Name**, and long-lived **Page Access Token** and click **Save Meta Credentials**.
-5. **Verify Live:** Open Meta's **Lead Ads Testing Tool**, submit a test lead on your Page form, and confirm it appears in Aloka CRM `#leads` tagged `Meta Ads` within seconds.
+3. **Grant Leads & Ads Access:** In **Meta Business Suite → Settings → Leads Access**, confirm your Meta App has permission to read leads and campaign metadata for your Facebook Page (`leads_retrieval`, `pages_manage_metadata`, `ads_read`).
+4. **Save Tokens in Aloka CRM (`#sources → Meta Lead Ads`):** Paste your **App ID**, **App Secret**, **Verify Token**, **Page Name / ID**, and long-lived **Page Access Token** and click **Save**.
+5. **Verify Live:** Open Meta's **Lead Ads Testing Tool**, submit a test lead on your Page form, and confirm it appears in Aloka CRM `#leads` tagged `Meta Ads` with `campaign_id`, `campaign_name`, `adset_id`, `ad_id`, `form_id`, and `placement` within seconds.
 
 ---
 
@@ -109,10 +109,16 @@ Provide the portal-specific URL above (`POST` JSON or form-encoded/GET callback)
 
 ---
 
-## Integration 5: WhatsApp Business Cloud API (Direct Meta Webhook)
+## Integration 5: Self-Hosted OpenWA (Click-to-WhatsApp Ads) & WhatsApp Cloud API
 
-1. In your Meta Developer App → **WhatsApp → Configuration → Webhook**:
-   - **Callback URL:** `https://crm.alokadevelopers.com/api/webhooks/whatsapp`
-   - **Verify Token:** Matches your `META_VERIFY_TOKEN` / `CRM_WEBHOOK_SECRET`
-   - Subscribe to **`messages`**.
-2. Incoming customer messages automatically create or update leads tagged **`WhatsApp`**.
+1. **OpenWA Gateway (CTWA Attribution):**
+   - Configure your OpenWA server webhook (or `onMessage` forwarder) to POST inbound messages to:
+     `https://crm.alokadevelopers.com/api/webhooks/whatsapp`
+   - Pass header `x-webhook-secret: <CRM_WEBHOOK_SECRET>` (or append `?secret=<CRM_WEBHOOK_SECRET>`).
+   - Outgoing/group/status events are automatically ignored. When `ctwaContext.sourceId` (Meta `ad_id`) is present, Aloka CRM calls Meta Graph API (`ads_read`) to resolve `campaign_id`, `campaign_name`, `adset_id`, `adset_name`, and `ad_name`, tagging the lead **`Meta Ads`** (`Meta CTWA (WhatsApp)`).
+2. **WhatsApp Cloud API (Optional Direct Meta App):**
+   - In your Meta Developer App → **WhatsApp → Configuration → Webhook**:
+     - **Callback URL:** `https://crm.alokadevelopers.com/api/webhooks/whatsapp`
+     - **Verify Token:** Matches your `META_VERIFY_TOKEN` / `CRM_WEBHOOK_SECRET`
+     - Subscribe to **`messages`**.
+3. Organic inbound messages without ad referral create or update leads tagged **`WhatsApp`** (`Direct WhatsApp`).

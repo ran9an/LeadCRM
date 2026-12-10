@@ -176,11 +176,35 @@ export function LeadsTableCard({
       {
         accessorKey: "source",
         header: "Source",
-        cell: ({ row }) => (
-          <Chip variant="subtle" color={SOURCE_CONFIG[row.original.source]}>
-            {row.original.source}
-          </Chip>
-        ),
+        cell: ({ row }) => {
+          const lead = row.original;
+          const attrSubtitle =
+            lead.campaignName ||
+            lead.placement ||
+            (lead.campaignId ? `Campaign ${lead.campaignId}` : "");
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
+                {lead.source}
+              </Chip>
+              {attrSubtitle && (
+                <span
+                  title={[
+                    lead.placement,
+                    lead.campaignName,
+                    lead.campaignId ? `Campaign ID: ${lead.campaignId}` : null,
+                    lead.adId ? `Ad ID: ${lead.adId}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" | ")}
+                  className="max-w-[160px] truncate text-caption-1-regular text-text-tertiary"
+                >
+                  {attrSubtitle}
+                </span>
+              )}
+            </div>
+          );
+        },
       },
       {
         accessorKey: "stage",

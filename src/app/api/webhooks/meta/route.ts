@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import {
   createServiceSupabase,
+  enrichMetaAdById,
   ingestNormalizedLead,
   readMetaConfig,
   unwrapVendorPayload,
@@ -171,7 +172,7 @@ export async function POST(request: Request) {
           change.value.page_id || entryPageId,
         );
 
-        const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(leadgenId)}?fields=field_data,created_time,ad_name,adset_name,campaign_name,form_id,platform&access_token=${encodeURIComponent(effectiveToken)}`;
+        const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(leadgenId)}?fields=field_data,created_time,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id,platform&access_token=${encodeURIComponent(effectiveToken)}`;
         const graphRes = await fetch(graphUrl, { cache: "no-store" });
         const graphJson = (await graphRes.json()) as Record<string, unknown> & {
           error?: { message?: string };
@@ -191,7 +192,6 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // Look up Lead Form name so Bhumika vs Green County and Hiring forms are detected accurately
         let formName =
           typeof graphJson.form_name === "string" ? graphJson.form_name : "";
         const formId =
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
               if (formJson.name) formName = formJson.name;
             }
           } catch {
-            // Keep formName empty if form lookup fails
+            // Keep formName empty if lookup fails
           }
         }
 
@@ -226,33 +226,71 @@ export async function POST(request: Request) {
           continue;
         }
 
+        const adId =
+          (typeof graphJson.ad_id === "string" && graphJson.ad_id) ||
+          change.value.ad_id ||
+          "";
+        let campaignId =
+          typeof graphJson.campaign_id === "string" ? graphJson.campaign_id : "";
+        let campaignName =
+          typeof graphJson.campaign_name === "string"
+            ? graphJson.campaign_name
+            : "";
+        let adsetId =
+          typeof graphJson.adset_id === "string" ? graphJson.adset_id : "";
+        let adsetName =
+          typeof graphJson.adset_name === "string" ? graphJson.adset_name : "";
+        let adName =
+          typeof graphJson.ad_name === "string" ? graphJson.ad_name : "";
+
+        // Enrich from Ad node when campaign_id or campaign_name wasn't returned on leadgen node
+        if (adId && (!campaignId || !campaignName)) {
+          const enriched = await enrichMetaAdById(adId, effectiveToken);
+          if (enriched) {
+            campaignId = campaignId || enriched.campaignId || "";
+            campaignName = campaignName || enriched.campaignName || "";
+            adsetId = adsetId || enriched.adsetId || "";
+            adsetName = adsetName || enriched.adsetName || "";
+            adName = adName || enriched.adName || "";
+          }
+        }
+
+        const rawPlatform =
+          typeof graphJson.platform === "string"
+            ? graphJson.platform.toLowerCase()
+            : "";
+        const placement =
+          rawPlatform === "ig"
+            ? "Instagram Lead Form"
+            : rawPlatform === "fb"
+              ? "Facebook Lead Form"
+              : "Meta Lead Form";
+
         const payload = unwrapVendorPayload({
           ...graphJson,
           ...(formName ? { form_name: formName } : {}),
         });
+        payload.campaign_id = campaignId || undefined;
+        payload.campaign_name = campaignName || undefined;
+        payload.adset_id = adsetId || undefined;
+        payload.adset_name = adsetName || undefined;
+        payload.ad_id = adId || undefined;
+        payload.ad_name = adName || undefined;
+        payload.form_id = formId || undefined;
+        payload.form_name = formName || undefined;
+        payload.placement = placement;
+
         if (formName) {
-          payload.campaign_name = [
-            payload.campaign_name,
-            formName,
-          ]
-            .filter(Boolean)
-            .join(" ");
+          payload.campaign = [campaignName, formName].filter(Boolean).join(" ");
         }
 
         const adDetails = [
           formName ? `Form: ${formName}` : "",
-          typeof graphJson.campaign_name === "string"
-            ? `Campaign: ${graphJson.campaign_name}`
-            : "",
-          typeof graphJson.adset_name === "string"
-            ? `AdSet: ${graphJson.adset_name}`
-            : "",
-          typeof graphJson.ad_name === "string"
-            ? `Ad: ${graphJson.ad_name}`
-            : "",
-          typeof graphJson.platform === "string"
-            ? `Platform: ${graphJson.platform.toUpperCase()}`
-            : "",
+          campaignName ? `Campaign: ${campaignName}` : "",
+          campaignId ? `Campaign ID: ${campaignId}` : "",
+          adName ? `Ad: ${adName}` : "",
+          adId ? `Ad ID: ${adId}` : "",
+          `Placement: ${placement}`,
         ]
           .filter(Boolean)
           .join(" | ");

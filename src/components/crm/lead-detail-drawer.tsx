@@ -381,6 +381,84 @@ export function LeadDetailDrawer({
               )}
             </div>
 
+            {(lead.campaignId ||
+              lead.campaignName ||
+              lead.adId ||
+              lead.adName ||
+              lead.placement ||
+              lead.formName) && (
+              <div className="flex flex-col gap-2 rounded-2xl border border-separator-border bg-background-primary-default p-3.5 text-caption-1-regular">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-caption-1-semibold text-text-secondary">
+                    Ad &amp; Campaign Attribution
+                  </span>
+                  {lead.placement && (
+                    <Chip variant="subtle" color="blue">
+                      {lead.placement}
+                    </Chip>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {lead.campaignName && (
+                    <div>
+                      <span className="text-text-tertiary">Campaign: </span>
+                      <span className="text-text-primary">{lead.campaignName}</span>
+                    </div>
+                  )}
+                  {lead.campaignId && (
+                    <div>
+                      <span className="text-text-tertiary">Campaign ID: </span>
+                      <code dir="ltr" className="tabular-nums text-text-primary">
+                        {lead.campaignId}
+                      </code>
+                    </div>
+                  )}
+                  {lead.adsetName && (
+                    <div>
+                      <span className="text-text-tertiary">Ad Set: </span>
+                      <span className="text-text-primary">{lead.adsetName}</span>
+                    </div>
+                  )}
+                  {lead.adsetId && (
+                    <div>
+                      <span className="text-text-tertiary">Ad Set ID: </span>
+                      <code dir="ltr" className="tabular-nums text-text-primary">
+                        {lead.adsetId}
+                      </code>
+                    </div>
+                  )}
+                  {lead.adName && (
+                    <div>
+                      <span className="text-text-tertiary">Ad: </span>
+                      <span className="text-text-primary">{lead.adName}</span>
+                    </div>
+                  )}
+                  {lead.adId && (
+                    <div>
+                      <span className="text-text-tertiary">Ad ID: </span>
+                      <code dir="ltr" className="tabular-nums text-text-primary">
+                        {lead.adId}
+                      </code>
+                    </div>
+                  )}
+                  {lead.formName && (
+                    <div>
+                      <span className="text-text-tertiary">Form: </span>
+                      <span className="text-text-primary">{lead.formName}</span>
+                    </div>
+                  )}
+                  {lead.formId && (
+                    <div>
+                      <span className="text-text-tertiary">Form ID: </span>
+                      <code dir="ltr" className="tabular-nums text-text-primary">
+                        {lead.formId}
+                      </code>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
             <Divider />
 
             {/* Call & Qualification */}

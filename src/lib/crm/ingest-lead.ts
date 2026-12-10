@@ -66,6 +66,14 @@ export interface IncomingLeadPayload {
   utm_term?: string;
   gclid?: string;
   fbclid?: string;
+  campaign_id?: string;
+  adset_id?: string;
+  adset_name?: string;
+  ad_id?: string;
+  ad_name?: string;
+  form_id?: string;
+  form_name?: string;
+  placement?: string;
 }
 
 export interface MetaIntegrationConfig {
@@ -238,6 +246,46 @@ export async function parseIncomingBody(
   }
   const json = JSON.parse(rawText) as Record<string, unknown>;
   return json && typeof json === "object" ? json : {};
+}
+
+export async function enrichMetaAdById(
+  adId: string,
+  accessToken: string,
+): Promise<{
+  adId: string;
+  adName?: string;
+  adsetId?: string;
+  adsetName?: string;
+  campaignId?: string;
+  campaignName?: string;
+} | null> {
+  const cleanAdId = adId.trim();
+  const cleanToken = accessToken.trim();
+  if (!cleanAdId || !cleanToken) return null;
+
+  try {
+    const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(cleanAdId)}?fields=id,name,adset_id,adset{id,name},campaign_id,campaign{id,name}&access_token=${encodeURIComponent(cleanToken)}`;
+    const res = await fetch(graphUrl, { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      id?: string;
+      name?: string;
+      adset_id?: string;
+      adset?: { id?: string; name?: string };
+      campaign_id?: string;
+      campaign?: { id?: string; name?: string };
+    };
+    return {
+      adId: json.id || cleanAdId,
+      adName: json.name,
+      adsetId: json.adset_id || json.adset?.id,
+      adsetName: json.adset?.name,
+      campaignId: json.campaign_id || json.campaign?.id,
+      campaignName: json.campaign?.name,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function readSetting<T>(
@@ -491,22 +539,42 @@ export async function ingestNormalizedLead(
   if (normalizedPhone.length >= 10) {
     const { data: existing } = await supabase
       .from("leads")
-      .select("id")
+      .select("id, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement")
       .eq("phone_normalized", normalizedPhone)
       .limit(1)
       .maybeSingle();
 
     if (existing) {
+      const backfill: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (!existing.campaign_id && payload.campaign_id) backfill.campaign_id = payload.campaign_id;
+      if (!existing.campaign_name && (payload.campaign_name || payload.campaign)) {
+        backfill.campaign_name = (payload.campaign_name || payload.campaign || "").trim();
+      }
+      if (!existing.adset_id && payload.adset_id) backfill.adset_id = payload.adset_id;
+      if (!existing.adset_name && payload.adset_name) backfill.adset_name = payload.adset_name;
+      if (!existing.ad_id && payload.ad_id) backfill.ad_id = payload.ad_id;
+      if (!existing.ad_name && payload.ad_name) backfill.ad_name = payload.ad_name;
+      if (!existing.form_id && payload.form_id) backfill.form_id = payload.form_id;
+      if (!existing.form_name && payload.form_name) backfill.form_name = payload.form_name;
+      if (!existing.placement && payload.placement) backfill.placement = payload.placement;
+
+      const attrTag = [
+        payload.placement ? `Placement: ${payload.placement}` : "",
+        payload.campaign_id ? `Campaign ID: ${payload.campaign_id}` : "",
+        payload.ad_id ? `Ad ID: ${payload.ad_id}` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+
       await supabase.from("lead_activities").insert({
         lead_id: existing.id,
         actor_name: source,
         action_type: "repeat_inquiry",
-        summary: `Repeat inquiry from ${source} for ${project}${combinedNotes ? `: ${combinedNotes}` : ""}`,
+        summary: `Repeat inquiry from ${source} for ${project}${attrTag ? ` (${attrTag})` : ""}${combinedNotes ? `: ${combinedNotes}` : ""}`,
       });
-      await supabase
-        .from("leads")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", existing.id);
+      await supabase.from("leads").update(backfill).eq("id", existing.id);
 
       await supabase.from("webhook_events").insert({
         source,
@@ -525,6 +593,8 @@ export async function ingestNormalizedLead(
           leadId: existing.id,
           source,
           project,
+          adId: payload.ad_id ?? existing.ad_id ?? undefined,
+          campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
         },
       };
     }
@@ -608,6 +678,15 @@ export async function ingestNormalizedLead(
       : { status: "None" },
     notes: combinedNotes || `Captured live from ${source}.`,
     avatar_color: "blue",
+    campaign_id: payload.campaign_id?.trim() || null,
+    campaign_name: (payload.campaign_name || payload.campaign)?.trim() || null,
+    adset_id: payload.adset_id?.trim() || null,
+    adset_name: payload.adset_name?.trim() || null,
+    ad_id: payload.ad_id?.trim() || null,
+    ad_name: payload.ad_name?.trim() || null,
+    form_id: payload.form_id?.trim() || null,
+    form_name: payload.form_name?.trim() || null,
+    placement: payload.placement?.trim() || null,
   });
 
   if (insertError) {
