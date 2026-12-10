@@ -45,6 +45,39 @@ function verifyMetaSignature(
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual));
 }
 
+function isNonBuyerForm(formName: string): boolean {
+  const lower = formName.toLowerCase();
+  return (
+    lower.includes("hiring") ||
+    lower.includes("career") ||
+    lower.includes("job") ||
+    lower.includes("telecaller") ||
+    lower.includes("presales")
+  );
+}
+
+async function resolvePageTokenIfNeeded(
+  token: string,
+  targetPageId?: string,
+): Promise<string> {
+  try {
+    const accountsUrl = `https://graph.facebook.com/v21.0/me/accounts?fields=id,access_token&access_token=${encodeURIComponent(token)}`;
+    const res = await fetch(accountsUrl, { cache: "no-store" });
+    if (!res.ok) return token;
+    const json = (await res.json()) as {
+      data?: Array<{ id?: string; access_token?: string }>;
+    };
+    const pages = json.data ?? [];
+    if (pages.length === 0) return token;
+    const matched = targetPageId
+      ? pages.find((p) => p.id === targetPageId)
+      : pages[0];
+    return matched?.access_token || pages[0]?.access_token || token;
+  } catch {
+    return token;
+  }
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const mode = url.searchParams.get("hub.mode");
@@ -53,9 +86,15 @@ export async function GET(request: Request) {
 
   const supabase = createServiceSupabase();
   const metaCfg = await readMetaConfig(supabase);
-  const expectedToken = metaCfg.verifyToken || process.env.CRM_WEBHOOK_SECRET || "";
+  const expectedToken =
+    metaCfg.verifyToken || process.env.CRM_WEBHOOK_SECRET || "";
 
-  if (mode === "subscribe" && challenge && expectedToken && token === expectedToken) {
+  if (
+    mode === "subscribe" &&
+    challenge &&
+    expectedToken &&
+    token === expectedToken
+  ) {
     return new NextResponse(challenge, {
       status: 200,
       headers: { "Content-Type": "text/plain" },
@@ -64,7 +103,8 @@ export async function GET(request: Request) {
 
   return NextResponse.json(
     {
-      error: "Meta webhook verification failed. Check hub.verify_token matches your CRM Verify Token.",
+      error:
+        "Meta webhook verification failed. Check hub.verify_token matches your CRM Verify Token.",
     },
     { status: 403 },
   );
@@ -104,15 +144,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const pageAccessToken = metaCfg.pageAccessToken;
+    const baseToken = metaCfg.pageAccessToken ?? "";
     const processed: Array<Record<string, unknown>> = [];
 
     for (const entry of parsed.entry) {
+      const entryPageId = entry.id || metaCfg.pageId;
       for (const change of entry.changes ?? []) {
         if (change.field !== "leadgen" || !change.value?.leadgen_id) continue;
         const leadgenId = change.value.leadgen_id;
 
-        if (!pageAccessToken) {
+        if (!baseToken) {
           await supabase.from("webhook_events").insert({
             source: "Meta Ads",
             lead_name: `Meta Leadgen ${leadgenId}`,
@@ -125,7 +166,12 @@ export async function POST(request: Request) {
           continue;
         }
 
-        const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(leadgenId)}?fields=field_data,created_time,ad_name,adset_name,campaign_name,form_id,platform&access_token=${encodeURIComponent(pageAccessToken)}`;
+        const effectiveToken = await resolvePageTokenIfNeeded(
+          baseToken,
+          change.value.page_id || entryPageId,
+        );
+
+        const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(leadgenId)}?fields=field_data,created_time,ad_name,adset_name,campaign_name,form_id,platform&access_token=${encodeURIComponent(effectiveToken)}`;
         const graphRes = await fetch(graphUrl, { cache: "no-store" });
         const graphJson = (await graphRes.json()) as Record<string, unknown> & {
           error?: { message?: string };
@@ -145,8 +191,56 @@ export async function POST(request: Request) {
           continue;
         }
 
-        const payload = unwrapVendorPayload(graphJson);
+        // Look up Lead Form name so Bhumika vs Green County and Hiring forms are detected accurately
+        let formName =
+          typeof graphJson.form_name === "string" ? graphJson.form_name : "";
+        const formId =
+          (typeof graphJson.form_id === "string" && graphJson.form_id) ||
+          change.value.form_id ||
+          "";
+        if (!formName && formId) {
+          try {
+            const formRes = await fetch(
+              `https://graph.facebook.com/v21.0/${encodeURIComponent(formId)}?fields=name&access_token=${encodeURIComponent(effectiveToken)}`,
+              { cache: "no-store" },
+            );
+            if (formRes.ok) {
+              const formJson = (await formRes.json()) as { name?: string };
+              if (formJson.name) formName = formJson.name;
+            }
+          } catch {
+            // Keep formName empty if form lookup fails
+          }
+        }
+
+        if (formName && isNonBuyerForm(formName)) {
+          await supabase.from("webhook_events").insert({
+            source: "Meta Ads",
+            lead_name: `Skipped (${formName})`,
+            phone: "",
+            project: "Non-Property Form",
+            status: "deduplicated",
+            message: `Ignored non-buyer hiring/recruitment Meta form "${formName}" (${leadgenId}).`,
+          });
+          processed.push({ leadgenId, skipped: true, reason: formName });
+          continue;
+        }
+
+        const payload = unwrapVendorPayload({
+          ...graphJson,
+          ...(formName ? { form_name: formName } : {}),
+        });
+        if (formName) {
+          payload.campaign_name = [
+            payload.campaign_name,
+            formName,
+          ]
+            .filter(Boolean)
+            .join(" ");
+        }
+
         const adDetails = [
+          formName ? `Form: ${formName}` : "",
           typeof graphJson.campaign_name === "string"
             ? `Campaign: ${graphJson.campaign_name}`
             : "",
@@ -181,7 +275,10 @@ export async function POST(request: Request) {
   const payload = unwrapVendorPayload(parsed);
   const authorized = await verifyWebhookAuth(request, supabase, payload, url);
   if (!authorized) {
-    return NextResponse.json({ error: "Unauthorized webhook secret." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized webhook secret." },
+      { status: 401 },
+    );
   }
 
   const res = await ingestNormalizedLead(supabase, payload, url, {
