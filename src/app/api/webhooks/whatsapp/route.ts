@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizePhoneDigits } from "@/data/crm-data";
@@ -86,7 +87,12 @@ interface WhatsAppWebhookBody {
   payload?: OpenWaMessage;
   entry?: Array<{
     changes?: Array<{
+      field?: string;
       value?: {
+        metadata?: {
+          display_phone_number?: string;
+          phone_number_id?: string;
+        };
         contacts?: Array<{
           profile?: { name?: string };
           wa_id?: string;
@@ -94,6 +100,13 @@ interface WhatsAppWebhookBody {
         messages?: Array<{
           from?: string;
           text?: { body?: string };
+          button?: { text?: string };
+          interactive?: {
+            button_reply?: { title?: string };
+            list_reply?: { title?: string };
+          };
+          image?: { caption?: string };
+          video?: { caption?: string };
           type?: string;
           referral?: {
             source_id?: string;
@@ -108,6 +121,22 @@ interface WhatsAppWebhookBody {
     }>;
   }>;
   [key: string]: unknown;
+}
+
+function verifyMetaCloudSignature(
+  rawBody: string,
+  signatureHeader: string | null,
+  appSecret: string,
+): boolean {
+  if (!appSecret || !signatureHeader) return true;
+  if (!signatureHeader.startsWith("sha256=")) return false;
+  const expected = crypto
+    .createHmac("sha256", appSecret)
+    .update(rawBody)
+    .digest("hex");
+  const actual = signatureHeader.slice(7);
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(actual));
 }
 
 const DEFAULT_OPENWA_BASE_URL = "https://openwa.alokadevelopers.com";
@@ -227,18 +256,22 @@ async function resolveOpenWaContact(
 }
 
 async function isCustomerInitiatedChat(
-  chatId: string,
+  chatIdOrPhone: string,
   sessionId: string,
 ): Promise<boolean> {
   const apiKey = process.env.OPENWA_API_KEY?.trim();
   const baseUrl = (
     process.env.OPENWA_BASE_URL?.trim() || DEFAULT_OPENWA_BASE_URL
   ).replace(/\/+$/, "");
-  if (!apiKey || !sessionId || !chatId) return true;
+  if (!apiKey || !sessionId || !chatIdOrPhone) return true;
+
+  const queryParam = chatIdOrPhone.includes("@")
+    ? `chatId=${encodeURIComponent(chatIdOrPhone)}`
+    : `from=${encodeURIComponent(chatIdOrPhone)}`;
 
   try {
     const res = await fetch(
-      `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/messages?chatId=${encodeURIComponent(chatId)}&limit=25`,
+      `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/messages?${queryParam}&limit=25`,
       {
         headers: { "X-Api-Key": apiKey },
         cache: "no-store",
@@ -323,35 +356,93 @@ export async function POST(request: Request) {
     );
   }
 
+  const rawText = await request.text();
   let raw: WhatsAppWebhookBody;
   try {
-    raw = (await request.json()) as WhatsAppWebhookBody;
+    raw = JSON.parse(rawText) as WhatsAppWebhookBody;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
   const url = new URL(request.url);
 
-  // 1) Native Meta WhatsApp Business Cloud API payload
+  // 1) Native Meta WhatsApp Business Cloud API / Coexistence payload
   if (raw.object === "whatsapp_business_account" && Array.isArray(raw.entry)) {
     const metaCfg = await readMetaConfig(supabase);
+    if (
+      !verifyMetaCloudSignature(
+        rawText,
+        request.headers.get("x-hub-signature-256"),
+        metaCfg.appSecret ?? "",
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Invalid X-Hub-Signature-256 from Meta." },
+        { status: 401 },
+      );
+    }
+
+    const sessionId =
+      process.env.OPENWA_SESSION_ID?.trim() ||
+      "e571bb8d-adb8-4c26-b350-0ee3032223e9";
     const processed: Array<Record<string, unknown>> = [];
+
     for (const entry of raw.entry) {
       for (const change of entry.changes ?? []) {
+        // Ignore Coexistence smb_message_echoes, statuses, and non-message events
+        if (change.field && change.field !== "messages") continue;
+
         const val = change.value;
+        const bizPhoneDigits = (
+          val?.metadata?.display_phone_number ?? ""
+        ).replace(/[^0-9]/g, "");
         const contacts = val?.contacts ?? [];
         const messages = val?.messages ?? [];
         if (messages.length === 0) continue;
 
         for (const msg of messages) {
-          const senderPhone = msg.from || contacts[0]?.wa_id || "";
+          const senderPhone = (msg.from || contacts[0]?.wa_id || "").trim();
+          const senderDigits = senderPhone.replace(/[^0-9]/g, "");
+          if (!senderDigits || (bizPhoneDigits && senderDigits === bizPhoneDigits)) {
+            continue;
+          }
+
           const senderName =
             contacts.find((c) => c.wa_id === senderPhone)?.profile?.name ||
             contacts[0]?.profile?.name ||
             "WhatsApp Prospect";
-          const textBody = msg.text?.body || `[${msg.type ?? "message"}]`;
-          const adId = msg.referral?.source_id || "";
-          const isCtwa = Boolean(adId || msg.referral?.ctwa_clid);
+          const textBody =
+            msg.text?.body ||
+            msg.button?.text ||
+            msg.interactive?.button_reply?.title ||
+            msg.interactive?.list_reply?.title ||
+            msg.image?.caption ||
+            msg.video?.caption ||
+            `[${msg.type ?? "message"}]`;
+          const adId = (msg.referral?.source_id || "").trim();
+          const isCtwa = Boolean(
+            adId ||
+              msg.referral?.ctwa_clid ||
+              msg.referral?.source_type === "ad",
+          );
+
+          if (!isCtwa) {
+            const customerInitiated = await isCustomerInitiatedChat(
+              senderDigits,
+              sessionId,
+            );
+            if (!customerInitiated) {
+              const exists = await leadExistsByPhone10(supabase, senderDigits);
+              if (!exists) {
+                processed.push({
+                  skipped: true,
+                  reason: "Ignored outbound/cold-outreach reply.",
+                });
+                continue;
+              }
+            }
+          }
+
           const enriched =
             adId && metaCfg.pageAccessToken
               ? await enrichMetaAdById(adId, metaCfg.pageAccessToken)
@@ -368,11 +459,24 @@ export async function POST(request: Request) {
               adset_name: enriched?.adsetName,
               campaign_id: enriched?.campaignId,
               campaign_name: enriched?.campaignName,
+              campaign: enriched?.campaignName || msg.referral?.headline,
               placement: isCtwa ? "Meta CTWA (WhatsApp)" : "Direct WhatsApp",
               notes: [
                 `WhatsApp message: ${textBody}`,
-                enriched?.campaignId ? `Campaign ID: ${enriched.campaignId}` : "",
+                msg.referral?.headline
+                  ? `Ad Headline: ${msg.referral.headline}`
+                  : "",
+                msg.referral?.body ? `Ad Text: ${msg.referral.body}` : "",
+                enriched?.campaignName
+                  ? `Campaign: ${enriched.campaignName}`
+                  : "",
+                enriched?.campaignId
+                  ? `Campaign ID: ${enriched.campaignId}`
+                  : "",
                 adId ? `Ad ID: ${adId}` : "",
+                msg.referral?.source_url
+                  ? `Ad Link: ${msg.referral.source_url}`
+                  : "",
               ]
                 .filter(Boolean)
                 .join("\n"),

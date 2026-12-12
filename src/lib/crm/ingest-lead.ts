@@ -539,7 +539,7 @@ export async function ingestNormalizedLead(
   if (normalizedPhone.length >= 10) {
     const { data: existing } = await supabase
       .from("leads")
-      .select("id, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement")
+      .select("id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement")
       .eq("phone_normalized", normalizedPhone)
       .limit(1)
       .maybeSingle();
@@ -559,6 +559,14 @@ export async function ingestNormalizedLead(
       if (!existing.form_id && payload.form_id) backfill.form_id = payload.form_id;
       if (!existing.form_name && payload.form_name) backfill.form_name = payload.form_name;
       if (!existing.placement && payload.placement) backfill.placement = payload.placement;
+      if (
+        existing.source === "WhatsApp" &&
+        source === "Meta Ads" &&
+        (payload.ad_id || payload.campaign_id || payload.placement === "Meta CTWA (WhatsApp)")
+      ) {
+        backfill.source = "Meta Ads";
+        if (payload.placement) backfill.placement = payload.placement;
+      }
 
       const attrTag = [
         payload.placement ? `Placement: ${payload.placement}` : "",
