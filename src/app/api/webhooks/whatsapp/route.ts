@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { normalizePhoneDigits } from "@/data/crm-data";
 import {
   createServiceSupabase,
   enrichMetaAdById,
@@ -18,36 +20,70 @@ interface CtwaContext {
   description?: string;
   conversionSource?: string;
   ctwaClid?: string;
+  mediaUrl?: string;
+  thumbnailUrl?: string;
 }
 
 interface OpenWaMessage {
   id?: string;
   from?: string;
+  to?: string;
   chatId?: string;
+  author?: string;
   fromMe?: boolean;
+  isGroup?: boolean;
   isGroupMsg?: boolean;
+  isStatusBroadcast?: boolean;
+  isLidSender?: boolean;
+  kind?: string;
+  type?: string;
+  direction?: string;
+  senderPhone?: string | null;
+  phone?: string | null;
   body?: string;
   text?: string | { body?: string };
   pushname?: string;
+  pushName?: string;
+  contact?: {
+    id?: string;
+    name?: string;
+    pushName?: string;
+    pushname?: string;
+    number?: string;
+  };
   sender?: {
     id?: string;
     name?: string;
     pushname?: string;
+    pushName?: string;
     verifiedName?: string;
     formattedName?: string;
   };
   ctwaContext?: CtwaContext;
   referral?: CtwaContext;
+  contextInfo?: {
+    externalAdReply?: CtwaContext;
+    conversionSource?: string;
+  };
+  metadata?: {
+    ctwaContext?: CtwaContext;
+    referral?: CtwaContext;
+    externalAdReply?: CtwaContext;
+  };
   _data?: {
     notifyName?: string;
     ctwaContext?: CtwaContext;
+    referral?: CtwaContext;
+    externalAdReply?: CtwaContext;
   };
 }
 
 interface WhatsAppWebhookBody {
   object?: string;
   event?: string;
+  sessionId?: string;
   data?: OpenWaMessage;
+  payload?: OpenWaMessage;
   entry?: Array<{
     changes?: Array<{
       value?: {
@@ -74,9 +110,36 @@ interface WhatsAppWebhookBody {
   [key: string]: unknown;
 }
 
-function cleanWaPhone(rawJidOrPhone?: string): string {
+const DEFAULT_OPENWA_BASE_URL = "https://openwa.alokadevelopers.com";
+
+function cleanWaPhone(rawJidOrPhone?: string | null): string {
   if (!rawJidOrPhone) return "";
   return rawJidOrPhone.replace(/@.+$/, "").trim();
+}
+
+function pickDirectPhoneJid(msg: OpenWaMessage): string {
+  const candidates = [
+    msg.senderPhone,
+    msg.phone,
+    msg.author,
+    msg.sender?.id,
+    msg.contact?.id,
+    msg.contact?.number ? `${msg.contact.number}@c.us` : null,
+    msg.from,
+    msg.chatId,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim());
+
+  const realJid = candidates.find(
+    (c) => c.endsWith("@c.us") || c.endsWith("@s.whatsapp.net"),
+  );
+  if (realJid) return cleanWaPhone(realJid);
+
+  const nonLid = candidates.find(
+    (c) => !c.includes("@lid") && !c.includes("@g.us") && !c.includes("@broadcast"),
+  );
+  return nonLid ? cleanWaPhone(nonLid) : "";
 }
 
 function extractOpenWaMessage(
@@ -85,10 +148,143 @@ function extractOpenWaMessage(
   if (raw.data && typeof raw.data === "object") {
     return raw.data;
   }
+  if (raw.payload && typeof raw.payload === "object") {
+    return raw.payload;
+  }
   if (raw.from || raw.chatId || raw.ctwaContext || raw._data) {
     return raw as OpenWaMessage;
   }
   return null;
+}
+
+interface ResolvedOpenWaContact {
+  phone: string;
+  name: string;
+  transientFailure: boolean;
+}
+
+async function resolveOpenWaContact(
+  lidOrChatId: string,
+  sessionId: string,
+): Promise<ResolvedOpenWaContact> {
+  const apiKey = process.env.OPENWA_API_KEY?.trim();
+  const baseUrl = (
+    process.env.OPENWA_BASE_URL?.trim() || DEFAULT_OPENWA_BASE_URL
+  ).replace(/\/+$/, "");
+
+  if (!apiKey || !sessionId || !lidOrChatId) {
+    return { phone: "", name: "", transientFailure: false };
+  }
+
+  const headers = { "X-Api-Key": apiKey };
+  let resolvedPhone = "";
+  let resolvedName = "";
+  let transientFailure = false;
+
+  try {
+    const phoneRes = await fetch(
+      `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/contacts/${encodeURIComponent(lidOrChatId)}/phone`,
+      { headers, cache: "no-store", signal: AbortSignal.timeout(4000) },
+    );
+    if (phoneRes.ok) {
+      const pJson = (await phoneRes.json()) as { phone?: string | null };
+      if (pJson.phone) resolvedPhone = String(pJson.phone).trim();
+    } else if (phoneRes.status === 409 || phoneRes.status >= 500) {
+      transientFailure = true;
+    }
+  } catch {
+    transientFailure = true;
+  }
+
+  if (!resolvedPhone || !resolvedName) {
+    try {
+      const cRes = await fetch(
+        `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/contacts/${encodeURIComponent(lidOrChatId)}`,
+        { headers, cache: "no-store", signal: AbortSignal.timeout(4000) },
+      );
+      if (cRes.ok) {
+        const cJson = (await cRes.json()) as {
+          id?: string;
+          number?: string;
+          name?: string;
+          pushName?: string;
+        };
+        resolvedName = cJson.pushName || cJson.name || "";
+        if (!resolvedPhone) {
+          if (cJson.id && !cJson.id.includes("@lid")) {
+            resolvedPhone = cleanWaPhone(cJson.id);
+          } else if (cJson.number && cJson.number.length <= 14) {
+            resolvedPhone = cJson.number;
+          }
+        }
+      }
+    } catch {
+      // Optional contact metadata lookup
+    }
+  }
+
+  return { phone: resolvedPhone, name: resolvedName, transientFailure };
+}
+
+async function isCustomerInitiatedChat(
+  chatId: string,
+  sessionId: string,
+): Promise<boolean> {
+  const apiKey = process.env.OPENWA_API_KEY?.trim();
+  const baseUrl = (
+    process.env.OPENWA_BASE_URL?.trim() || DEFAULT_OPENWA_BASE_URL
+  ).replace(/\/+$/, "");
+  if (!apiKey || !sessionId || !chatId) return true;
+
+  try {
+    const res = await fetch(
+      `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/messages?chatId=${encodeURIComponent(chatId)}&limit=25`,
+      {
+        headers: { "X-Api-Key": apiKey },
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      },
+    );
+    if (!res.ok) return true;
+    const json = (await res.json()) as {
+      messages?: Array<{
+        direction?: string;
+        fromMe?: boolean;
+        timestamp?: number;
+        body?: string;
+      }>;
+    };
+    const msgs = [...(json.messages ?? [])].sort(
+      (a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0),
+    );
+    for (const m of msgs) {
+      const isOut = m.fromMe === true || m.direction === "outgoing";
+      const isIn = !isOut;
+      if (isIn) return true;
+      const bodyLower = (m.body ?? "").toLowerCase();
+      const isAutoGreeting =
+        bodyLower.includes("welcome! please fill in the form") ||
+        bodyLower.includes("please let us know how we can help");
+      if (isOut && !isAutoGreeting) return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+async function leadExistsByPhone10(
+  supabase: SupabaseClient,
+  phone: string,
+): Promise<boolean> {
+  const norm = normalizePhoneDigits(phone);
+  if (norm.length < 10) return false;
+  const { data } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("phone_normalized", norm)
+    .limit(1);
+  return Boolean(data && data.length > 0);
 }
 
 export async function GET(request: Request) {
@@ -201,13 +397,31 @@ export async function POST(request: Request) {
     );
   }
 
+  const eventName = typeof raw.event === "string" ? raw.event.trim() : "";
+  if (
+    eventName &&
+    !["message.received", "message", "onMessage"].includes(eventName)
+  ) {
+    return NextResponse.json({
+      ok: true,
+      skipped: true,
+      reason: `Ignored non-inbound OpenWA event (${eventName}).`,
+    });
+  }
+
   const openWaMsg = extractOpenWaMessage(raw);
   if (openWaMsg) {
-    const rawJid = openWaMsg.from || openWaMsg.chatId || "";
+    const rawJid = (openWaMsg.from || openWaMsg.chatId || "").trim();
     if (
       openWaMsg.fromMe ||
+      openWaMsg.direction === "outgoing" ||
+      openWaMsg.isGroup ||
       openWaMsg.isGroupMsg ||
+      openWaMsg.isStatusBroadcast ||
+      (openWaMsg.kind && openWaMsg.kind !== "individual") ||
       rawJid.endsWith("@g.us") ||
+      rawJid.endsWith("@broadcast") ||
+      rawJid.endsWith("@newsletter") ||
       rawJid === "status@broadcast"
     ) {
       return NextResponse.json({
@@ -217,32 +431,71 @@ export async function POST(request: Request) {
       });
     }
 
+    const sessionId =
+      (typeof raw.sessionId === "string" && raw.sessionId) ||
+      process.env.OPENWA_SESSION_ID?.trim() ||
+      "e571bb8d-adb8-4c26-b350-0ee3032223e9";
+
+    let senderPhone = pickDirectPhoneJid(openWaMsg) || payload.phone || "";
+    let resolvedContactName = "";
+
+    const needsLidLookup =
+      !senderPhone &&
+      Boolean(
+        rawJid.endsWith("@lid") || openWaMsg.isLidSender,
+      );
+
+    if (needsLidLookup) {
+      const lidTarget = openWaMsg.from || openWaMsg.chatId || rawJid;
+      const resolved = await resolveOpenWaContact(lidTarget, sessionId);
+      resolvedContactName = resolved.name;
+      if (resolved.phone) {
+        senderPhone = resolved.phone;
+      } else if (resolved.transientFailure) {
+        // Ask OpenWA retry queue to try again once WhatsApp Web page reload finishes
+        return NextResponse.json(
+          { error: "OpenWA session busy resolving @lid; retry queued." },
+          { status: 503 },
+        );
+      } else {
+        await supabase.from("webhook_events").insert({
+          source: "WhatsApp",
+          lead_name:
+            openWaMsg.contact?.pushName ||
+            openWaMsg.sender?.pushname ||
+            "Unresolved WhatsApp Contact",
+          phone: lidTarget,
+          project: "Aloka Green County",
+          status: "error",
+          message: `Skipped @lid sender (${lidTarget}) because no MSISDN phone mapping exists yet.`,
+        });
+        return NextResponse.json({
+          ok: true,
+          skipped: true,
+          reason: `Unresolved @lid contact ${lidTarget}.`,
+        });
+      }
+    }
+
     const ctwa =
       openWaMsg.ctwaContext ||
+      openWaMsg.referral ||
+      openWaMsg.contextInfo?.externalAdReply ||
+      openWaMsg.metadata?.ctwaContext ||
+      openWaMsg.metadata?.referral ||
+      openWaMsg.metadata?.externalAdReply ||
       openWaMsg._data?.ctwaContext ||
-      openWaMsg.referral;
+      openWaMsg._data?.referral ||
+      openWaMsg._data?.externalAdReply;
+
     const adId = (ctwa?.sourceId || (payload.ad_id ?? "")).trim();
     const isCtwa = Boolean(
-      adId || ctwa?.ctwaClid || ctwa?.conversionSource === "FB_Ads",
+      adId ||
+        ctwa?.ctwaClid ||
+        ctwa?.conversionSource?.toLowerCase().includes("fb_ad"),
     );
 
-    const metaCfg = isCtwa ? await readMetaConfig(supabase) : null;
-    const enriched =
-      adId && metaCfg?.pageAccessToken
-        ? await enrichMetaAdById(adId, metaCfg.pageAccessToken)
-        : null;
-
-    const senderPhone =
-      cleanWaPhone(openWaMsg.from || openWaMsg.chatId) || payload.phone || "";
-    const senderName =
-      openWaMsg.sender?.pushname ||
-      openWaMsg.sender?.name ||
-      openWaMsg.sender?.verifiedName ||
-      openWaMsg.pushname ||
-      openWaMsg._data?.notifyName ||
-      payload.name ||
-      "WhatsApp Prospect";
-
+    const chatJid = openWaMsg.chatId || rawJid;
     const msgText =
       (typeof openWaMsg.body === "string" ? openWaMsg.body : "") ||
       (typeof openWaMsg.text === "string"
@@ -250,6 +503,52 @@ export async function POST(request: Request) {
         : openWaMsg.text?.body ?? "") ||
       payload.notes ||
       "";
+    const msgType = (openWaMsg.type ?? "").toLowerCase();
+    const isHandshake = !msgText.trim() && (!msgType || msgType === "unknown");
+
+    // Do not auto-create unsolicited leads from bulk cold-outreach replies unless already in CRM
+    if (!isCtwa && senderPhone && chatJid) {
+      const customerInitiated = await isCustomerInitiatedChat(chatJid, sessionId);
+      if (!customerInitiated) {
+        const exists = await leadExistsByPhone10(supabase, senderPhone);
+        if (!exists) {
+          return NextResponse.json({
+            ok: true,
+            skipped: true,
+            reason:
+              "Ignored outbound/cold-outreach reply for non-CRM contact.",
+          });
+        }
+      }
+    }
+
+    const metaCfg = isCtwa ? await readMetaConfig(supabase) : null;
+    const enriched =
+      adId && metaCfg?.pageAccessToken
+        ? await enrichMetaAdById(adId, metaCfg.pageAccessToken)
+        : null;
+
+    const senderName =
+      openWaMsg.contact?.pushName ||
+      openWaMsg.contact?.name ||
+      resolvedContactName ||
+      openWaMsg.sender?.pushName ||
+      openWaMsg.sender?.pushname ||
+      openWaMsg.sender?.name ||
+      openWaMsg.sender?.verifiedName ||
+      openWaMsg.pushName ||
+      openWaMsg.pushname ||
+      openWaMsg._data?.notifyName ||
+      payload.name ||
+      "WhatsApp Prospect";
+
+    const placement =
+      payload.placement ||
+      (isCtwa
+        ? "Meta CTWA (WhatsApp)"
+        : isHandshake
+          ? "OpenWA Handshake"
+          : "Direct WhatsApp (OpenWA)");
 
     const enrichedPayload: IncomingLeadPayload = {
       ...payload,
@@ -262,11 +561,13 @@ export async function POST(request: Request) {
       campaign_id: enriched?.campaignId || payload.campaign_id,
       campaign_name: enriched?.campaignName || payload.campaign_name,
       campaign: enriched?.campaignName || ctwa?.title || payload.campaign,
-      placement:
-        payload.placement ||
-        (isCtwa ? "Meta CTWA (WhatsApp)" : "Direct WhatsApp"),
+      placement,
       notes: [
-        msgText ? `WhatsApp message: ${msgText}` : "",
+        msgText
+          ? `WhatsApp message: ${msgText}`
+          : isHandshake
+            ? "WhatsApp CTWA/Inbound handshake signal received (awaiting message)."
+            : "",
         ctwa?.title ? `Ad Headline: ${ctwa.title}` : "",
         enriched?.campaignName ? `Campaign: ${enriched.campaignName}` : "",
         enriched?.campaignId || payload.campaign_id
