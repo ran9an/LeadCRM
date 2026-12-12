@@ -9,6 +9,7 @@ import {
   RiKey2Line,
   RiMailLine,
   RiSave3Line,
+  RiShieldCheckLine,
   RiShieldUserLine,
   RiUserAddLine,
 } from "@remixicon/react";
@@ -74,6 +75,8 @@ export function AdminRepsPanel({
   onResetRepPassword,
   onRemoveRep,
   onViewRepLeads,
+  autoAssignEnabled,
+  onToggleAutoAssign,
   compact = false,
 }: {
   salesReps: SalesRep[];
@@ -99,10 +102,13 @@ export function AdminRepsPanel({
   onResetRepPassword: (repId: string, newPassword: string) => Promise<void>;
   onRemoveRep: (repId: string) => Promise<void>;
   onViewRepLeads: (repId: string) => void;
+  autoAssignEnabled?: boolean;
+  onToggleAutoAssign?: (enabled: boolean) => Promise<void>;
   compact?: boolean;
 }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [togglingRepId, setTogglingRepId] = useState<string | null>(null);
+  const [togglingRouting, setTogglingRouting] = useState(false);
 
   // Add Rep modal state
   const [addOpen, setAddOpen] = useState(false);
@@ -181,6 +187,23 @@ export function AdminRepsPanel({
       });
     } finally {
       setTogglingRepId(null);
+    }
+  };
+
+  const handleToggleAutoAssign = async (enabled: boolean) => {
+    if (!onToggleAutoAssign) return;
+    setTogglingRouting(true);
+    try {
+      await onToggleAutoAssign(enabled);
+    } catch (err) {
+      toast.error("Routing update failed", {
+        description:
+          err instanceof Error
+            ? err.message
+            : "Could not change auto-assign setting.",
+      });
+    } finally {
+      setTogglingRouting(false);
     }
   };
 
@@ -339,6 +362,35 @@ export function AdminRepsPanel({
           </Button>
         </div>
       </div>
+
+      {!compact && onToggleAutoAssign && typeof autoAssignEnabled === "boolean" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <RiShieldCheckLine className="size-4 shrink-0 text-accent-600" aria-hidden />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body-medium text-text-primary">
+                Incoming Lead Auto-Assignment
+              </span>
+              <Chip variant="bold" color={autoAssignEnabled ? "blue" : "neutral"}>
+                {autoAssignEnabled ? "Auto-Assign On" : "Unassigned Queue Default"}
+              </Chip>
+            </div>
+            <span className="text-caption-1-regular text-text-tertiary">
+              {autoAssignEnabled
+                ? "New leads automatically distribute evenly across active project reps."
+                : "New leads stay in the Unassigned Queue until assigned manually."}
+            </span>
+          </div>
+          <Switch
+            aria-label="Toggle automatic round-robin assignment for incoming webhook leads"
+            isSelected={autoAssignEnabled}
+            isDisabled={togglingRouting}
+            onChange={handleToggleAutoAssign}
+          >
+            Auto-assign incoming leads
+          </Switch>
+        </div>
+      )}
 
       {compact ? (
         <Table aria-label="Sales representatives overview leaderboard" className="text-body-regular">

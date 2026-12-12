@@ -991,6 +991,8 @@ export default function SalesRepCrmPage() {
             leads={leads}
             reminders={reminders}
             projectNames={projectNames}
+            autoAssignEnabled={webhookAutoAssign}
+            onToggleAutoAssign={toggleWebhookAutoAssign}
             onAddRep={addSalesRep}
             onUpdateRep={updateSalesRep}
             onToggleRepActive={toggleSalesRepActive}

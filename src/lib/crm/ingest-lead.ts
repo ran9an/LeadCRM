@@ -568,6 +568,50 @@ export async function ingestNormalizedLead(
         if (payload.placement) backfill.placement = payload.placement;
       }
 
+      const hasAttributionUpgrade = Object.keys(backfill).length > 1;
+      const isWhatsAppChatDelivery =
+        source === "WhatsApp" ||
+        (payload.placement ?? "").includes("WhatsApp") ||
+        (payload.placement ?? "").includes("OpenWA");
+
+      // Suppress repeat webhook_events & lead_activities spam during multi-turn WhatsApp
+      // conversations or parallel OpenWA + Cloud API deliveries within a 24-hour window,
+      // unless this delivery upgrades missing Ad/Campaign/Form attribution.
+      if (isWhatsAppChatDelivery && !hasAttributionUpgrade) {
+        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const [{ data: recentAct }, { data: recentEvt }] = await Promise.all([
+          supabase
+            .from("lead_activities")
+            .select("id")
+            .eq("lead_id", existing.id)
+            .in("actor_name", ["WhatsApp", "Meta Ads"])
+            .gte("created_at", since24h)
+            .limit(1),
+          supabase
+            .from("webhook_events")
+            .select("id")
+            .eq("lead_id", existing.id)
+            .in("source", ["WhatsApp", "Meta Ads"])
+            .gte("created_at", since24h)
+            .limit(1),
+        ]);
+
+        if ((recentAct && recentAct.length > 0) || (recentEvt && recentEvt.length > 0)) {
+          return {
+            statusCode: 200,
+            body: {
+              status: "deduplicated",
+              suppressed: true,
+              leadId: existing.id,
+              source,
+              project,
+              adId: payload.ad_id ?? existing.ad_id ?? undefined,
+              campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
+            },
+          };
+        }
+      }
+
       const attrTag = [
         payload.placement ? `Placement: ${payload.placement}` : "",
         payload.campaign_id ? `Campaign ID: ${payload.campaign_id}` : "",
