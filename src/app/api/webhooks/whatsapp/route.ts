@@ -426,6 +426,10 @@ export async function POST(request: Request) {
               msg.referral?.source_type === "ad",
           );
 
+          if (msg.type === "unsupported" && !isCtwa && !msg.text?.body) {
+            continue;
+          }
+
           if (!isCtwa) {
             const customerInitiated = await isCustomerInitiatedChat(
               senderDigits,

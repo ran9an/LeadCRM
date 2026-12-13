@@ -439,6 +439,182 @@ function buildUtmSummary(
   return parts.length > 0 ? `Campaign Attribution: ${parts.join(", ")}` : "";
 }
 
+const inFlightPhoneLocks = new Map<string, Promise<unknown>>();
+
+async function withPhoneLock<T>(
+  phoneKey: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (phoneKey.length < 10) return fn();
+  const prev = inFlightPhoneLocks.get(phoneKey) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.catch(() => undefined).then(() => gate);
+  inFlightPhoneLocks.set(phoneKey, chained);
+
+  await prev.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (inFlightPhoneLocks.get(phoneKey) === chained) {
+      inFlightPhoneLocks.delete(phoneKey);
+    }
+  }
+}
+
+interface ExistingLeadMergeContext {
+  normalizedPhone: string;
+  name: string;
+  phone: string;
+  source: LeadSource;
+  project: string;
+  combinedNotes: string;
+  payload: IncomingLeadPayload;
+}
+
+async function tryMergeExistingLead(
+  supabase: SupabaseClient,
+  ctx: ExistingLeadMergeContext,
+): Promise<{ statusCode: number; body: Record<string, unknown> } | null> {
+  if (ctx.normalizedPhone.length < 10) return null;
+
+  const { data: existing } = await supabase
+    .from("leads")
+    .select(
+      "id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement",
+    )
+    .eq("phone_normalized", ctx.normalizedPhone)
+    .limit(1)
+    .maybeSingle();
+
+  if (!existing) return null;
+
+  const { payload, source, project, name, phone, combinedNotes } = ctx;
+  const backfill: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (!existing.campaign_id && payload.campaign_id) {
+    backfill.campaign_id = payload.campaign_id;
+  }
+  if (!existing.campaign_name && (payload.campaign_name || payload.campaign)) {
+    backfill.campaign_name = (
+      payload.campaign_name ||
+      payload.campaign ||
+      ""
+    ).trim();
+  }
+  if (!existing.adset_id && payload.adset_id) {
+    backfill.adset_id = payload.adset_id;
+  }
+  if (!existing.adset_name && payload.adset_name) {
+    backfill.adset_name = payload.adset_name;
+  }
+  if (!existing.ad_id && payload.ad_id) backfill.ad_id = payload.ad_id;
+  if (!existing.ad_name && payload.ad_name) backfill.ad_name = payload.ad_name;
+  if (!existing.form_id && payload.form_id) backfill.form_id = payload.form_id;
+  if (!existing.form_name && payload.form_name) {
+    backfill.form_name = payload.form_name;
+  }
+  if (!existing.placement && payload.placement) {
+    backfill.placement = payload.placement;
+  }
+  if (
+    existing.source === "WhatsApp" &&
+    source === "Meta Ads" &&
+    (payload.ad_id ||
+      payload.campaign_id ||
+      payload.placement === "Meta CTWA (WhatsApp)")
+  ) {
+    backfill.source = "Meta Ads";
+    if (payload.placement) backfill.placement = payload.placement;
+  }
+
+  const hasAttributionUpgrade = Object.keys(backfill).length > 1;
+  const isWhatsAppChatDelivery =
+    source === "WhatsApp" ||
+    (payload.placement ?? "").includes("WhatsApp") ||
+    (payload.placement ?? "").includes("OpenWA");
+
+  if (isWhatsAppChatDelivery && !hasAttributionUpgrade) {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [{ data: recentAct }, { data: recentEvt }] = await Promise.all([
+      supabase
+        .from("lead_activities")
+        .select("id")
+        .eq("lead_id", existing.id)
+        .in("actor_name", ["WhatsApp", "Meta Ads"])
+        .gte("created_at", since24h)
+        .limit(1),
+      supabase
+        .from("webhook_events")
+        .select("id")
+        .eq("lead_id", existing.id)
+        .in("source", ["WhatsApp", "Meta Ads"])
+        .gte("created_at", since24h)
+        .limit(1),
+    ]);
+
+    if (
+      (recentAct && recentAct.length > 0) ||
+      (recentEvt && recentEvt.length > 0)
+    ) {
+      return {
+        statusCode: 200,
+        body: {
+          status: "deduplicated",
+          suppressed: true,
+          leadId: existing.id,
+          source,
+          project,
+          adId: payload.ad_id ?? existing.ad_id ?? undefined,
+          campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
+        },
+      };
+    }
+  }
+
+  const attrTag = [
+    payload.placement ? `Placement: ${payload.placement}` : "",
+    payload.campaign_id ? `Campaign ID: ${payload.campaign_id}` : "",
+    payload.ad_id ? `Ad ID: ${payload.ad_id}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  await supabase.from("lead_activities").insert({
+    lead_id: existing.id,
+    actor_name: source,
+    action_type: "repeat_inquiry",
+    summary: `Repeat inquiry from ${source} for ${project}${attrTag ? ` (${attrTag})` : ""}${combinedNotes ? `: ${combinedNotes}` : ""}`,
+  });
+  await supabase.from("leads").update(backfill).eq("id", existing.id);
+
+  await supabase.from("webhook_events").insert({
+    source,
+    lead_name: name,
+    phone,
+    project,
+    status: "deduplicated",
+    lead_id: existing.id,
+    message: `Merged repeat inquiry into existing lead ${existing.id}.`,
+  });
+
+  return {
+    statusCode: 200,
+    body: {
+      status: "deduplicated",
+      leadId: existing.id,
+      source,
+      project,
+      adId: payload.ad_id ?? existing.ad_id ?? undefined,
+      campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
+    },
+  };
+}
+
 export async function ingestNormalizedLead(
   supabase: SupabaseClient,
   payload: IncomingLeadPayload,
@@ -536,250 +712,157 @@ export async function ingestNormalizedLead(
   const utmSummary = buildUtmSummary(payload, url);
   const combinedNotes = [rawNote, utmSummary].filter(Boolean).join("\n");
 
-  if (normalizedPhone.length >= 10) {
-    const { data: existing } = await supabase
-      .from("leads")
-      .select("id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement")
-      .eq("phone_normalized", normalizedPhone)
-      .limit(1)
-      .maybeSingle();
+  const mergeCtx: ExistingLeadMergeContext = {
+    normalizedPhone,
+    name,
+    phone,
+    source,
+    project,
+    combinedNotes,
+    payload,
+  };
 
-    if (existing) {
-      const backfill: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
-      };
-      if (!existing.campaign_id && payload.campaign_id) backfill.campaign_id = payload.campaign_id;
-      if (!existing.campaign_name && (payload.campaign_name || payload.campaign)) {
-        backfill.campaign_name = (payload.campaign_name || payload.campaign || "").trim();
+  return withPhoneLock(normalizedPhone, async () => {
+    const mergedBeforeInsert = await tryMergeExistingLead(supabase, mergeCtx);
+    if (mergedBeforeInsert) return mergedBeforeInsert;
+
+    const queryAuto = url.searchParams.get("autoAssign");
+    let shouldAutoAssign: boolean;
+    if (typeof payload.autoAssign === "boolean") {
+      shouldAutoAssign = payload.autoAssign;
+    } else if (payload.autoAssign === "true" || queryAuto === "true") {
+      shouldAutoAssign = true;
+    } else if (payload.autoAssign === "false" || queryAuto === "false") {
+      shouldAutoAssign = false;
+    } else {
+      shouldAutoAssign = await readWebhookAutoAssignSetting(supabase);
+    }
+
+    const assignedTo = shouldAutoAssign
+      ? await selectBalancedRep(supabase, project)
+      : null;
+
+    const leadId = generateLeadId();
+    const email = (
+      payload.email ||
+      payload.email_id ||
+      payload.buyerEmail ||
+      payload.buyer_email ||
+      url.searchParams.get("email") ||
+      ""
+    ).trim();
+    const city = (
+      payload.city ||
+      payload.location ||
+      payload.locality ||
+      url.searchParams.get("city") ||
+      ""
+    ).trim();
+    const plotSize = (
+      payload.plotSize ||
+      payload.plot_size ||
+      payload.configuration ||
+      "30×40 (1200 sq.ft)"
+    ).trim();
+
+    const assignedAtDisplay = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "2-digit",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
+
+    const visitDate = (payload.visit_date || payload.visitDate || "").trim();
+    const pickupLoc = (payload.pickup || payload.pickupLocation || "").trim();
+    const hasVisitBooking = Boolean(visitDate);
+
+    const { error: insertError } = await supabase.from("leads").insert({
+      id: leadId,
+      name,
+      phone,
+      email,
+      city,
+      source,
+      stage: hasVisitBooking ? "Visit Scheduled" : "New",
+      qualification: hasVisitBooking ? "Warm" : "Pending",
+      project,
+      plot_size: plotSize,
+      assigned_to: assignedTo,
+      assigned_by: assignedTo ? "Auto-Assigned (Round-Robin)" : "Webhook Queue",
+      assigned_at: assignedAtDisplay,
+      last_call_outcome: "Not Called Yet",
+      last_contact: "Not contacted",
+      next_follow_up: hasVisitBooking ? `Visit on ${visitDate}` : "Call within 15 mins",
+      follow_up_urgency: "Due Today",
+      site_visit: hasVisitBooking
+        ? {
+            status: "Scheduled",
+            date: visitDate,
+            project,
+            pickupRequired: Boolean(pickupLoc),
+          }
+        : { status: "None" },
+      notes: combinedNotes || `Captured live from ${source}.`,
+      avatar_color: "blue",
+      campaign_id: payload.campaign_id?.trim() || null,
+      campaign_name: (payload.campaign_name || payload.campaign)?.trim() || null,
+      adset_id: payload.adset_id?.trim() || null,
+      adset_name: payload.adset_name?.trim() || null,
+      ad_id: payload.ad_id?.trim() || null,
+      ad_name: payload.ad_name?.trim() || null,
+      form_id: payload.form_id?.trim() || null,
+      form_name: payload.form_name?.trim() || null,
+      placement: payload.placement?.trim() || null,
+    });
+
+    if (insertError) {
+      const isUniquePhoneConflict =
+        insertError.code === "23505" ||
+        insertError.message?.toLowerCase().includes("duplicate key");
+      if (isUniquePhoneConflict) {
+        const mergedOnConflict = await tryMergeExistingLead(supabase, mergeCtx);
+        if (mergedOnConflict) return mergedOnConflict;
       }
-      if (!existing.adset_id && payload.adset_id) backfill.adset_id = payload.adset_id;
-      if (!existing.adset_name && payload.adset_name) backfill.adset_name = payload.adset_name;
-      if (!existing.ad_id && payload.ad_id) backfill.ad_id = payload.ad_id;
-      if (!existing.ad_name && payload.ad_name) backfill.ad_name = payload.ad_name;
-      if (!existing.form_id && payload.form_id) backfill.form_id = payload.form_id;
-      if (!existing.form_name && payload.form_name) backfill.form_name = payload.form_name;
-      if (!existing.placement && payload.placement) backfill.placement = payload.placement;
-      if (
-        existing.source === "WhatsApp" &&
-        source === "Meta Ads" &&
-        (payload.ad_id || payload.campaign_id || payload.placement === "Meta CTWA (WhatsApp)")
-      ) {
-        backfill.source = "Meta Ads";
-        if (payload.placement) backfill.placement = payload.placement;
-      }
-
-      const hasAttributionUpgrade = Object.keys(backfill).length > 1;
-      const isWhatsAppChatDelivery =
-        source === "WhatsApp" ||
-        (payload.placement ?? "").includes("WhatsApp") ||
-        (payload.placement ?? "").includes("OpenWA");
-
-      // Suppress repeat webhook_events & lead_activities spam during multi-turn WhatsApp
-      // conversations or parallel OpenWA + Cloud API deliveries within a 24-hour window,
-      // unless this delivery upgrades missing Ad/Campaign/Form attribution.
-      if (isWhatsAppChatDelivery && !hasAttributionUpgrade) {
-        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        const [{ data: recentAct }, { data: recentEvt }] = await Promise.all([
-          supabase
-            .from("lead_activities")
-            .select("id")
-            .eq("lead_id", existing.id)
-            .in("actor_name", ["WhatsApp", "Meta Ads"])
-            .gte("created_at", since24h)
-            .limit(1),
-          supabase
-            .from("webhook_events")
-            .select("id")
-            .eq("lead_id", existing.id)
-            .in("source", ["WhatsApp", "Meta Ads"])
-            .gte("created_at", since24h)
-            .limit(1),
-        ]);
-
-        if ((recentAct && recentAct.length > 0) || (recentEvt && recentEvt.length > 0)) {
-          return {
-            statusCode: 200,
-            body: {
-              status: "deduplicated",
-              suppressed: true,
-              leadId: existing.id,
-              source,
-              project,
-              adId: payload.ad_id ?? existing.ad_id ?? undefined,
-              campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
-            },
-          };
-        }
-      }
-
-      const attrTag = [
-        payload.placement ? `Placement: ${payload.placement}` : "",
-        payload.campaign_id ? `Campaign ID: ${payload.campaign_id}` : "",
-        payload.ad_id ? `Ad ID: ${payload.ad_id}` : "",
-      ]
-        .filter(Boolean)
-        .join(", ");
-
-      await supabase.from("lead_activities").insert({
-        lead_id: existing.id,
-        actor_name: source,
-        action_type: "repeat_inquiry",
-        summary: `Repeat inquiry from ${source} for ${project}${attrTag ? ` (${attrTag})` : ""}${combinedNotes ? `: ${combinedNotes}` : ""}`,
-      });
-      await supabase.from("leads").update(backfill).eq("id", existing.id);
 
       await supabase.from("webhook_events").insert({
         source,
         lead_name: name,
         phone,
         project,
-        status: "deduplicated",
-        lead_id: existing.id,
-        message: `Merged repeat inquiry into existing lead ${existing.id}.`,
+        status: "error",
+        message: insertError.message,
       });
-
-      return {
-        statusCode: 200,
-        body: {
-          status: "deduplicated",
-          leadId: existing.id,
-          source,
-          project,
-          adId: payload.ad_id ?? existing.ad_id ?? undefined,
-          campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
-        },
-      };
+      return { statusCode: 500, body: { error: insertError.message } };
     }
-  }
 
-  const queryAuto = url.searchParams.get("autoAssign");
-  let shouldAutoAssign: boolean;
-  if (typeof payload.autoAssign === "boolean") {
-    shouldAutoAssign = payload.autoAssign;
-  } else if (payload.autoAssign === "true" || queryAuto === "true") {
-    shouldAutoAssign = true;
-  } else if (payload.autoAssign === "false" || queryAuto === "false") {
-    shouldAutoAssign = false;
-  } else {
-    shouldAutoAssign = await readWebhookAutoAssignSetting(supabase);
-  }
+    await supabase.from("lead_activities").insert({
+      lead_id: leadId,
+      actor_name: source,
+      action_type: "created",
+      summary: `Lead ingested live from ${source} (${project})${utmSummary ? ` — ${utmSummary}` : ""}`,
+    });
 
-  const assignedTo = shouldAutoAssign
-    ? await selectBalancedRep(supabase, project)
-    : null;
-
-  const leadId = generateLeadId();
-  const email = (
-    payload.email ||
-    payload.email_id ||
-    payload.buyerEmail ||
-    payload.buyer_email ||
-    url.searchParams.get("email") ||
-    ""
-  ).trim();
-  const city = (
-    payload.city ||
-    payload.location ||
-    payload.locality ||
-    url.searchParams.get("city") ||
-    ""
-  ).trim();
-  const plotSize = (
-    payload.plotSize ||
-    payload.plot_size ||
-    payload.configuration ||
-    "30×40 (1200 sq.ft)"
-  ).trim();
-
-  const assignedAtDisplay = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date());
-
-  const visitDate = (payload.visit_date || payload.visitDate || "").trim();
-  const pickupLoc = (payload.pickup || payload.pickupLocation || "").trim();
-  const hasVisitBooking = Boolean(visitDate);
-
-  const { error: insertError } = await supabase.from("leads").insert({
-    id: leadId,
-    name,
-    phone,
-    email,
-    city,
-    source,
-    stage: hasVisitBooking ? "Visit Scheduled" : "New",
-    qualification: hasVisitBooking ? "Warm" : "Pending",
-    project,
-    plot_size: plotSize,
-    assigned_to: assignedTo,
-    assigned_by: assignedTo ? "Auto-Assigned (Round-Robin)" : "Webhook Queue",
-    assigned_at: assignedAtDisplay,
-    last_call_outcome: "Not Called Yet",
-    last_contact: "Not contacted",
-    next_follow_up: hasVisitBooking ? `Visit on ${visitDate}` : "Call within 15 mins",
-    follow_up_urgency: "Due Today",
-    site_visit: hasVisitBooking
-      ? {
-          status: "Scheduled",
-          date: visitDate,
-          project,
-          pickupRequired: Boolean(pickupLoc),
-        }
-      : { status: "None" },
-    notes: combinedNotes || `Captured live from ${source}.`,
-    avatar_color: "blue",
-    campaign_id: payload.campaign_id?.trim() || null,
-    campaign_name: (payload.campaign_name || payload.campaign)?.trim() || null,
-    adset_id: payload.adset_id?.trim() || null,
-    adset_name: payload.adset_name?.trim() || null,
-    ad_id: payload.ad_id?.trim() || null,
-    ad_name: payload.ad_name?.trim() || null,
-    form_id: payload.form_id?.trim() || null,
-    form_name: payload.form_name?.trim() || null,
-    placement: payload.placement?.trim() || null,
-  });
-
-  if (insertError) {
     await supabase.from("webhook_events").insert({
       source,
       lead_name: name,
       phone,
       project,
-      status: "error",
-      message: insertError.message,
-    });
-    return { statusCode: 500, body: { error: insertError.message } };
-  }
-
-  await supabase.from("lead_activities").insert({
-    lead_id: leadId,
-    actor_name: source,
-    action_type: "created",
-    summary: `Lead ingested live from ${source} (${project})${utmSummary ? ` — ${utmSummary}` : ""}`,
-  });
-
-  await supabase.from("webhook_events").insert({
-    source,
-    lead_name: name,
-    phone,
-    project,
-    status: "created",
-    lead_id: leadId,
-    message: `Created ${leadId} (${assignedTo ? "auto-assigned" : "Unassigned Queue"}).`,
-  });
-
-  return {
-    statusCode: 201,
-    body: {
       status: "created",
-      leadId,
-      source,
-      project,
-      assignedTo: assignedTo ?? "unassigned",
-    },
-  };
+      lead_id: leadId,
+      message: `Created ${leadId} (${assignedTo ? "auto-assigned" : "Unassigned Queue"}).`,
+    });
+
+    return {
+      statusCode: 201,
+      body: {
+        status: "created",
+        leadId,
+        source,
+        project,
+        assignedTo: assignedTo ?? "unassigned",
+      },
+    };
+  });
 }
 
 export async function handleStandardWebhookPost(
