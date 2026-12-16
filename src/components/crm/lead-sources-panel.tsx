@@ -137,6 +137,7 @@ const UTM_HEAD_SNIPPET = `<script>
   var fbc = cookie("_fbc") || (fbclid ? "fb.1." + Date.now() + "." + fbclid : "");
   var fbp = cookie("_fbp") || "";
   var eventId = "evt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+  window.alokaEventId = eventId;
   var map = {
     utm_source: p.get("utm_source") || "",
     utm_medium: p.get("utm_medium") || "",
@@ -154,26 +155,31 @@ const UTM_HEAD_SNIPPET = `<script>
     if (!map[k]) return;
     document.querySelectorAll('input[name="' + k + '"]').forEach(function (el) { el.value = map[k]; });
   });
+  // When firing the browser Pixel Lead on thank-you / form submit, pass the same eventID for deduplication:
+  // if (typeof window.fbq === "function") fbq("track", "Lead", {}, { eventID: window.alokaEventId });
 })();
 </script>`;
 
 const PHP_WEBSITE_SNIPPET = `<?php
 // Put inside your form handler on alokadevelopers.com or greencounty.alokadevelopers.com
+$visitorIp = trim(explode(",", $_SERVER["HTTP_CF_CONNECTING_IP"] ?? $_SERVER["HTTP_X_FORWARDED_FOR"] ?? $_SERVER["REMOTE_ADDR"] ?? "")[0]);
 $payload = [
-  "name"             => trim($_POST["name"] ?? ""),
-  "phone"            => trim($_POST["phone"] ?? ""),
-  "email"            => trim($_POST["email"] ?? ""),
-  "city"             => trim($_POST["city"] ?? ""),
-  "project"          => $_POST["project"] ?? "Aloka Green County", // or "Bhumika Panorama Enclave Phase I"
-  "plotSize"         => $_POST["plot_size"] ?? "30×40 (1200 sq.ft)",
-  "notes"            => trim($_POST["message"] ?? "Submitted via website inquiry form"),
-  "utm_source"       => $_POST["utm_source"] ?? "",
-  "utm_campaign"     => $_POST["utm_campaign"] ?? "",
-  "gclid"            => $_POST["gclid"] ?? "",
-  "fbc"              => $_POST["fbc"] ?? ($_COOKIE["_fbc"] ?? ""),
-  "fbp"              => $_POST["fbp"] ?? ($_COOKIE["_fbp"] ?? ""),
-  "event_source_url" => $_POST["event_source_url"] ?? "",
-  "event_id"         => $_POST["event_id"] ?? ""
+  "name"              => trim($_POST["name"] ?? ""),
+  "phone"             => trim($_POST["phone"] ?? ""),
+  "email"             => trim($_POST["email"] ?? ""),
+  "city"              => trim($_POST["city"] ?? ""),
+  "project"           => $_POST["project"] ?? "Aloka Green County", // or "Bhumika Panorama Enclave Phase I"
+  "plotSize"          => $_POST["plot_size"] ?? "30×40 (1200 sq.ft)",
+  "notes"             => trim($_POST["message"] ?? "Submitted via website inquiry form"),
+  "utm_source"        => $_POST["utm_source"] ?? "",
+  "utm_campaign"      => $_POST["utm_campaign"] ?? "",
+  "gclid"             => $_POST["gclid"] ?? "",
+  "fbc"               => $_POST["fbc"] ?? ($_COOKIE["_fbc"] ?? ""),
+  "fbp"               => $_POST["fbp"] ?? ($_COOKIE["_fbp"] ?? ""),
+  "event_source_url"  => $_POST["event_source_url"] ?? "",
+  "event_id"          => $_POST["event_id"] ?? "",
+  "client_ip_address" => $visitorIp,
+  "client_user_agent" => $_SERVER["HTTP_USER_AGENT"] ?? ""
 ];
 
 $ch = curl_init("https://crm.alokadevelopers.com/api/webhooks/website");
@@ -1082,7 +1088,7 @@ export function LeadSourcesPanel({
                       }))
                     }
                   >
-                    Send Lead on capture (Website, CTWA &amp; Portals)
+                    Send Lead / LeadSubmitted on capture (Website &amp; CTWA only)
                   </Switch>
                   <Switch
                     isSelected={capiDraft.stageToggles.sendQualifiedOnHotOrQualified}

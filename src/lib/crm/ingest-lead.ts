@@ -90,6 +90,10 @@ export interface IncomingLeadPayload {
   event_source_url?: string;
   referrer?: string;
   event_id?: string;
+  client_ip_address?: string;
+  ip_address?: string;
+  client_user_agent?: string;
+  user_agent?: string;
 }
 
 export interface MetaIntegrationConfig {
@@ -567,7 +571,7 @@ async function tryMergeExistingLead(
   const { data: existing } = await supabase
     .from("leads")
     .select(
-      "id, source, project, plot_size, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url",
+      "id, source, project, plot_size, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url, client_ip_address, client_user_agent",
     )
     .eq("phone_normalized", ctx.normalizedPhone)
     .limit(1)
@@ -625,6 +629,12 @@ async function tryMergeExistingLead(
   }
   if (!existing.event_source_url && payload.event_source_url) {
     backfill.event_source_url = payload.event_source_url.trim();
+  }
+  if (!existing.client_ip_address && (payload.client_ip_address || payload.ip_address)) {
+    backfill.client_ip_address = (payload.client_ip_address || payload.ip_address || "").trim();
+  }
+  if (!existing.client_user_agent && (payload.client_user_agent || payload.user_agent)) {
+    backfill.client_user_agent = (payload.client_user_agent || payload.user_agent || "").trim();
   }
   if (
     existing.source === "WhatsApp" &&
@@ -724,7 +734,7 @@ export async function ingestNormalizedLead(
   supabase: SupabaseClient,
   payload: IncomingLeadPayload,
   url: URL,
-  options?: { forcedSource?: LeadSource },
+  options?: { forcedSource?: LeadSource; request?: Request },
 ): Promise<{
   statusCode: number;
   body: Record<string, unknown>;
@@ -957,6 +967,30 @@ export async function ingestNormalizedLead(
     const resolvedCtwaClid = payload.ctwa_clid?.trim() || "";
     const resolvedEventId = (payload.event_id || url.searchParams.get("event_id") || "").trim();
 
+    // Capture client IP and User-Agent from explicit payload (PHP/Laravel visitor forwarding)
+    // or directly from browser requests (skip server-side cURL/Guzzle User-Agents).
+    const reqUaHeader = options?.request?.headers.get("user-agent")?.trim() || "";
+    const isServerHttpClient =
+      /^(curl|wget|python|node|undici|guzzle|php|go-http|java|postman|insomnia)/i.test(
+        reqUaHeader,
+      );
+    const reqIpHeader =
+      options?.request?.headers.get("cf-connecting-ip")?.trim() ||
+      options?.request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      options?.request?.headers.get("x-real-ip")?.trim() ||
+      "";
+    const resolvedClientIp = (
+      payload.client_ip_address ||
+      payload.ip_address ||
+      url.searchParams.get("client_ip_address") ||
+      (!isServerHttpClient ? reqIpHeader : "")
+    ).trim();
+    const resolvedClientUa = (
+      payload.client_user_agent ||
+      payload.user_agent ||
+      (!isServerHttpClient ? reqUaHeader : "")
+    ).trim();
+
     const { error: insertError } = await supabase.from("leads").insert({
       id: leadId,
       name,
@@ -999,6 +1033,8 @@ export async function ingestNormalizedLead(
       fbc: resolvedFbc || null,
       fbp: resolvedFbp || null,
       event_source_url: resolvedEventSourceUrl || null,
+      client_ip_address: resolvedClientIp || null,
+      client_user_agent: resolvedClientUa || null,
     });
 
     if (insertError) {
@@ -1038,9 +1074,14 @@ export async function ingestNormalizedLead(
       message: `Created ${leadId} (${assignedTo ? "auto-assigned" : "Unassigned Queue"}).`,
     });
 
-    // Fire server-side Meta CAPI Lead event for non-Instant-Form channels (Website, CTWA WhatsApp, Portals, Google Ads)
-    // so Pixel 1967459823851800 receives hashed customer match signals + deduplicated event_id.
-    if (!resolvedMetaLeadgenId) {
+    // Only emit capture-time Meta CAPI for Meta-attributed leads (ctwa_clid, fbc, fbp)
+    // or genuine Website submissions — skip third-party portals (Housing, Magicbricks, 99acres)
+    // and Instant Forms (Meta already counts Instant Form Lead natively).
+    const isEligibleCaptureChannel =
+      !resolvedMetaLeadgenId &&
+      Boolean(resolvedCtwaClid || resolvedFbc || resolvedFbp || source === "Website");
+
+    if (isEligibleCaptureChannel) {
       try {
         const { dispatchMetaCapiEvent, readMetaCapiConfig } = await import(
           "@/lib/meta/capi"
@@ -1076,8 +1117,10 @@ export async function ingestNormalizedLead(
               fbc: resolvedFbc || undefined,
               fbp: resolvedFbp || undefined,
               eventSourceUrl: resolvedEventSourceUrl || undefined,
+              clientIpAddress: resolvedClientIp || undefined,
+              clientUserAgent: resolvedClientUa || undefined,
             },
-            "Lead",
+            resolvedCtwaClid ? "LeadSubmitted" : "Lead",
             { eventIdOverride: resolvedEventId || undefined },
           );
         }
@@ -1136,7 +1179,10 @@ export async function handleStandardWebhookPost(
     );
   }
 
-  const result = await ingestNormalizedLead(supabase, body, url, options);
+  const result = await ingestNormalizedLead(supabase, body, url, {
+    ...options,
+    request,
+  });
   return NextResponse.json(result.body, {
     status: result.statusCode,
     headers,

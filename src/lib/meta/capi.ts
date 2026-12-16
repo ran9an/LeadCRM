@@ -98,8 +98,17 @@ export function calculateDealValueInr(
 export interface ResolvedCapiConfig {
   config: MetaCapiConfig;
   accessToken: string;
+  metaPageId: string;
   usingFallbackPageToken: boolean;
 }
+
+const DEFAULT_META_PAGE_ID = "1260417577151167";
+
+const BUSINESS_MESSAGING_ALLOWED_EVENTS = new Set([
+  "LeadSubmitted",
+  "QualifiedLead",
+  "Purchase",
+]);
 
 export async function readMetaCapiConfig(
   supabase: SupabaseClient | null,
@@ -137,6 +146,10 @@ export async function readMetaCapiConfig(
   return {
     config,
     accessToken: customToken || fallbackToken,
+    metaPageId:
+      metaIntegration.pageId?.trim() ||
+      process.env.META_PAGE_ID?.trim() ||
+      DEFAULT_META_PAGE_ID,
     usingFallbackPageToken: !customToken && Boolean(fallbackToken),
   };
 }
@@ -194,10 +207,45 @@ export function resolveEventsForLeadUpdate(
 
 export type CapiTrack = "system_generated" | "business_messaging" | "website";
 
-export function determineCapiTrack(lead: Lead): CapiTrack {
-  if (lead.metaLeadgenId?.trim()) return "system_generated";
-  if (lead.ctwaClid?.trim()) return "business_messaging";
-  return "website";
+/**
+ * Only Meta-attributed leads (Instant Form `lead_id`, CTWA `ctwa_clid`, Meta Click `_fbc`/`_fbp`)
+ * or genuine Website leads (`source === "Website"`) should ever be sent to Meta CAPI.
+ * Third-party portals (Housing.com, Magicbricks, 99acres) & organic non-CTWA WhatsApp chats are skipped.
+ */
+export function isLeadEligibleForMetaCapi(lead: Lead): boolean {
+  return Boolean(
+    lead.metaLeadgenId?.trim() ||
+      lead.ctwaClid?.trim() ||
+      lead.fbc?.trim() ||
+      lead.fbp?.trim() ||
+      lead.source === "Website",
+  );
+}
+
+export function determineCapiTrack(
+  lead: Lead,
+  requestedEventName = "Lead",
+): { actionSource: CapiTrack; resolvedEventName: string } {
+  if (lead.metaLeadgenId?.trim()) {
+    return { actionSource: "system_generated", resolvedEventName: requestedEventName };
+  }
+  if (lead.ctwaClid?.trim()) {
+    const normalizedName =
+      requestedEventName === "Lead" ? "LeadSubmitted" : requestedEventName;
+    if (BUSINESS_MESSAGING_ALLOWED_EVENTS.has(normalizedName)) {
+      return {
+        actionSource: "business_messaging",
+        resolvedEventName: normalizedName,
+      };
+    }
+    // Schedule, SiteVisitDone, DisqualifiedLead are rejected by Meta on business_messaging (2804066);
+    // send them as CRM system_generated conversion quality events instead.
+    return { actionSource: "system_generated", resolvedEventName: normalizedName };
+  }
+  if (lead.fbc?.trim() || lead.fbp?.trim() || lead.source === "Website") {
+    return { actionSource: "website", resolvedEventName: requestedEventName };
+  }
+  return { actionSource: "system_generated", resolvedEventName: requestedEventName };
 }
 
 function defaultEventSourceUrl(lead: Lead): string {
@@ -224,7 +272,7 @@ export interface DispatchCapiResult {
 export async function dispatchMetaCapiEvent(
   supabase: SupabaseClient,
   lead: Lead,
-  eventName: string,
+  requestedEventName: string,
   options?: {
     eventIdOverride?: string;
     testEventCodeOverride?: string;
@@ -233,9 +281,12 @@ export async function dispatchMetaCapiEvent(
     eventTimeSeconds?: number;
   },
 ): Promise<DispatchCapiResult> {
-  const { config, accessToken } = await readMetaCapiConfig(supabase);
+  const { config, accessToken, metaPageId } = await readMetaCapiConfig(supabase);
   const datasetId = config.pixelId || DEFAULT_META_CAPI_CONFIG.pixelId;
-  const actionSource = determineCapiTrack(lead);
+  const { actionSource, resolvedEventName: eventName } = determineCapiTrack(
+    lead,
+    requestedEventName,
+  );
   const eventId =
     options?.eventIdOverride?.trim() ||
     `${lead.id}_${eventName}_${actionSource}`;
@@ -249,6 +300,19 @@ export async function dispatchMetaCapiEvent(
       eventId,
       status: "skipped",
       errorMessage: "Meta CAPI sync is currently paused in Settings.",
+    };
+  }
+
+  if (!options?.skipDedupe && !isLeadEligibleForMetaCapi(lead)) {
+    return {
+      leadId: lead.id,
+      eventName,
+      actionSource,
+      datasetId,
+      eventId,
+      status: "skipped",
+      errorMessage:
+        "Skipped non-Meta third-party lead (no lead_id, ctwa_clid, fbc/fbp, or Website source).",
     };
   }
 
@@ -314,13 +378,26 @@ export async function dispatchMetaCapiEvent(
   if (ct) userData.ct = [ct];
   if (country) userData.country = [country];
 
-  if (actionSource === "system_generated" && lead.metaLeadgenId) {
-    userData.lead_id = lead.metaLeadgenId.trim();
+  if (actionSource === "system_generated") {
+    if (lead.metaLeadgenId?.trim()) {
+      userData.lead_id = lead.metaLeadgenId.trim();
+    }
+    // Include raw click/browser cookies when available on CRM quality events
+    if (lead.fbc?.trim()) userData.fbc = lead.fbc.trim();
+    if (lead.fbp?.trim()) userData.fbp = lead.fbp.trim();
   } else if (actionSource === "business_messaging" && lead.ctwaClid) {
     userData.ctwa_clid = lead.ctwaClid.trim();
+    // Required by Meta CAPI for business_messaging WhatsApp events (error subcode 2804116)
+    userData.page_id = metaPageId;
   } else {
     if (lead.fbc?.trim()) userData.fbc = lead.fbc.trim();
     if (lead.fbp?.trim()) userData.fbp = lead.fbp.trim();
+    if (lead.clientIpAddress?.trim()) {
+      userData.client_ip_address = lead.clientIpAddress.trim();
+    }
+    if (lead.clientUserAgent?.trim()) {
+      userData.client_user_agent = lead.clientUserAgent.trim();
+    }
   }
 
   const customData: Record<string, unknown> = {

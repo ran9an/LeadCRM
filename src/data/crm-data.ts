@@ -235,6 +235,8 @@ export interface Lead {
   fbc?: string;
   fbp?: string;
   eventSourceUrl?: string;
+  clientIpAddress?: string;
+  clientUserAgent?: string;
 }
 
 export const NOT_INTERESTED_REASONS = [

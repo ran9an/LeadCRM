@@ -90,6 +90,8 @@ export interface DbLeadRow {
   fbc?: string | null;
   fbp?: string | null;
   event_source_url?: string | null;
+  client_ip_address?: string | null;
+  client_user_agent?: string | null;
 }
 
 export interface DbMetaCapiEventRow {
@@ -264,6 +266,8 @@ export function mapDbLead(row: DbLeadRow): Lead {
     fbc: row.fbc ?? undefined,
     fbp: row.fbp ?? undefined,
     eventSourceUrl: row.event_source_url ?? undefined,
+    clientIpAddress: row.client_ip_address ?? undefined,
+    clientUserAgent: row.client_user_agent ?? undefined,
   };
 }
 
@@ -308,6 +312,8 @@ export function mapLeadToDb(lead: Lead): DbLeadRow {
     fbc: lead.fbc ?? null,
     fbp: lead.fbp ?? null,
     event_source_url: lead.eventSourceUrl ?? null,
+    client_ip_address: lead.clientIpAddress ?? null,
+    client_user_agent: lead.clientUserAgent ?? null,
   };
 }
 
