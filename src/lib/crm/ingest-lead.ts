@@ -870,7 +870,15 @@ export async function ingestNormalizedLead(
     ""
   ).trim();
   const utmSummary = buildUtmSummary(payload, url);
-  const combinedNotes = [rawNote, utmSummary].filter(Boolean).join("\n");
+  const listingHint =
+    explicitProjectInput &&
+    explicitProjectInput.toLowerCase() !== project.toLowerCase() &&
+    !rawNote.toLowerCase().includes(explicitProjectInput.toLowerCase())
+      ? `Enquiry Listing: ${explicitProjectInput}`
+      : "";
+  const combinedNotes = [listingHint, rawNote, utmSummary]
+    .filter(Boolean)
+    .join("\n");
 
   const mergeCtx: ExistingLeadMergeContext = {
     normalizedPhone,

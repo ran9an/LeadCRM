@@ -297,12 +297,6 @@ export function resolveProjectWithCatalog(
         matchedBy: "explicit_preference",
       };
     }
-    // Preserve explicit custom project titles sent from website property pages
-    return {
-      project: candidate,
-      plotSize: explicitPlot,
-      matchedBy: "explicit_literal",
-    };
   }
 
   // Tier 2: Structured pipe-delimited Campaign / Ad Set / Ad names (e.g., `C42 | AGC | ...` or `C41 | BP1 | ...`)
@@ -324,8 +318,15 @@ export function resolveProjectWithCatalog(
   }
 
   // Tier 3: Exact Meta/Google ID, URL Domain & Custom Rule Matching
+  const validProjectNames = new Set(
+    effectiveCatalog.map((p) => p.name.toLowerCase()),
+  );
   const matchedRule = matchRoutingRule(signals, routingConfig.rules);
-  if (matchedRule) {
+  if (
+    matchedRule &&
+    (validProjectNames.has(matchedRule.project.trim().toLowerCase()) ||
+      matchedRule.project.trim() === GENERAL_ENQUIRY_PROJECT)
+  ) {
     return {
       project: matchedRule.project,
       plotSize: explicitPlot ?? matchedRule.plotSize,
@@ -333,8 +334,10 @@ export function resolveProjectWithCatalog(
     };
   }
 
-  // Tier 4: Ad copy + Inquiry message / portal text + URL + UTM scan
+  // Tier 4: Explicit text + Ad copy + Inquiry message / portal text + URL + UTM scan
   const secondaryText = [
+    signals.explicitProject,
+    signals.projectPreference,
     signals.adHeadline,
     signals.adBody,
     signals.utmCampaign,

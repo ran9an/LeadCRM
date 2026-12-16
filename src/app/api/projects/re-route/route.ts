@@ -54,10 +54,12 @@ export async function POST(request: Request) {
   const { catalog, routingConfig } =
     await readProjectRoutingCatalogAndConfig(supabase);
 
+  const catalogNames = new Set(catalog.map((c) => c.name));
+
   let query = supabase
     .from("leads")
     .select(
-      "id, project, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, notes, city, event_source_url",
+      "id, project, notes, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, city, event_source_url",
     )
     .limit(1000);
 
@@ -65,8 +67,6 @@ export async function POST(request: Request) {
     query = query.or(
       `project.eq.${GENERAL_ENQUIRY_PROJECT},created_at.gte.2026-12-08T00:00:00Z`,
     );
-  } else {
-    query = query.eq("project", GENERAL_ENQUIRY_PROJECT);
   }
 
   const { data: rows, error } = await query;
@@ -78,8 +78,18 @@ export async function POST(request: Request) {
   const scannedCount = rows?.length ?? 0;
 
   for (const row of rows ?? []) {
+    const isGhostProject =
+      Boolean(row.project) &&
+      row.project !== GENERAL_ENQUIRY_PROJECT &&
+      !catalogNames.has(row.project);
+
+    if (!body.includeRecentAttributed && row.project !== GENERAL_ENQUIRY_PROJECT && !isGhostProject) {
+      continue;
+    }
+
     const res = resolveProjectWithCatalog(
       {
+        explicitProject: isGhostProject ? row.project : undefined,
         campaignId: row.campaign_id ?? undefined,
         campaignName: row.campaign_name ?? undefined,
         adsetId: row.adset_id ?? undefined,
@@ -96,11 +106,24 @@ export async function POST(request: Request) {
       routingConfig,
     );
 
-    if (res.matchedBy !== "fallback" && res.project !== row.project) {
+    const shouldUpdate =
+      (res.matchedBy !== "fallback" && res.project !== row.project) ||
+      (isGhostProject && res.project !== row.project);
+
+    if (shouldUpdate) {
+      const existingNotes = (row.notes ?? "").trim();
+      const preserveListing =
+        isGhostProject &&
+        !existingNotes.toLowerCase().includes(row.project.toLowerCase())
+          ? [`Enquiry Listing: ${row.project}`, existingNotes]
+              .filter(Boolean)
+              .join("\n")
+          : existingNotes;
       const { error: updErr } = await supabase
         .from("leads")
         .update({
           project: res.project,
+          notes: preserveListing,
           ...(res.plotSize ? { plot_size: res.plotSize } : {}),
           updated_at: new Date().toISOString(),
         })
