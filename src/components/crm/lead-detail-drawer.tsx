@@ -1,28 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Heading as AriaHeading } from "react-aria-components";
 import {
   RiCalendarLine,
   RiCheckLine,
   RiDeleteBinLine,
   RiEditLine,
+  RiFileCopyLine,
   RiHistoryLine,
-  RiHome4Line,
   RiMailLine,
   RiMapPinLine,
   RiPhoneLine,
-  RiUserReceived2Line,
+  RiSmartphoneLine,
   RiWhatsappLine,
 } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
 import { Chip } from "@/components/base/badges/chip";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
+import { CloseButton } from "@/components/base/buttons/close-button";
 import { Divider } from "@/components/base/divider/divider";
 import {
   Drawer,
   DrawerBody,
   DrawerFooter,
-  DrawerHeader,
 } from "@/components/base/drawer/drawer";
 import { Input } from "@/components/base/input/input";
 import { Select, SelectItem } from "@/components/base/select/select";
@@ -47,6 +48,7 @@ import {
   type SalesRep,
   type SiteVisitStatus,
 } from "@/data/crm-data";
+import { cx } from "@/utils/cx";
 
 const STAGES: LeadStage[] = [
   "New",
@@ -82,14 +84,82 @@ const VISIT_STATUSES: SiteVisitStatus[] = [
   "Rescheduled",
   "No Show",
 ];
+const QUICK_FOLLOW_UPS = ["Today, 6:00 PM", "Tomorrow, 11:00 AM", "In 3 days"];
+
+const NO_EMAIL_SENTINEL = "not-provided@prospect.in";
 
 function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "LD";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function waDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+function formatDisplayPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  const last10 = digits.slice(-10);
+  if (last10.length === 10) {
+    return `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`;
+  }
+  return raw.trim() || "—";
+}
+
+function displayEmailValue(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.toLowerCase() === NO_EMAIL_SENTINEL ? "" : trimmed;
+}
+
+function Eyebrow({
+  icon: Icon,
+  children,
+}: {
+  icon?: typeof RiMapPinLine;
+  children: React.ReactNode;
+}) {
   return (
-    name
-      .trim()
-      .split(/\s+/)[0]
-      ?.slice(0, 2)
-      .toUpperCase() ?? "LD"
+    <div className="flex items-center gap-1.5">
+      {Icon && (
+        <Icon className="size-3.5 shrink-0 text-foreground-icon-secondary" aria-hidden />
+      )}
+      <h3 className="text-caption-2-semibold uppercase tracking-wider text-text-tertiary">
+        {children}
+      </h3>
+    </div>
+  );
+}
+
+function CopyIdButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          // Clipboard permission unavailable
+        }
+      }}
+      aria-label={copied ? "Copied ID" : `Copy ID ${value}`}
+      className="mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-caption-1-regular text-text-secondary transition-colors hover:bg-background-secondary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+    >
+      <code dir="ltr" className="font-mono tabular-nums">
+        {value}
+      </code>
+      {copied ? (
+        <RiCheckLine className="size-3 text-status-lime-text" aria-hidden />
+      ) : (
+        <RiFileCopyLine className="size-3 text-foreground-icon-tertiary" aria-hidden />
+      )}
+    </button>
   );
 }
 
@@ -123,6 +193,7 @@ export function LeadDetailDrawer({
   const [address, setAddress] = useState("");
   const [editingContact, setEditingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [stage, setStage] = useState<LeadStage>("New");
   const [qualification, setQualification] = useState<QualificationStatus>("Pending");
@@ -144,14 +215,15 @@ export function LeadDetailDrawer({
   const [notInterestedCustomReason, setNotInterestedCustomReason] = useState("");
 
   useEffect(() => {
-    if (lead) {
+    if (lead && isOpen) {
       setName(lead.name);
       setPhone(lead.phone);
-      setEmail(lead.email);
+      setEmail(displayEmailValue(lead.email));
       setCity(lead.city);
       setAddress(lead.address ?? "");
       setEditingContact(false);
       setContactError(null);
+      setSaveError(null);
       setSaving(false);
       setStage(lead.stage);
       setQualification(lead.qualification);
@@ -185,7 +257,64 @@ export function LeadDetailDrawer({
         setNotInterestedCustomReason("");
       }
     }
-  }, [lead]);
+    // Reset only when switching leads or opening the drawer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lead?.id, isOpen]);
+
+  const dirty = useMemo(() => {
+    if (!lead) return false;
+    const savedReason = (lead.notInterestedReason ?? "").trim();
+    const showReason = stage === "Not Interested" || callOutcome === "Not Interested";
+    const currentReason = showReason
+      ? notInterestedReasonOption === "Other"
+        ? notInterestedCustomReason.trim() || "Other"
+        : notInterestedReasonOption.trim()
+      : "";
+
+    return (
+      name.trim() !== lead.name.trim() ||
+      phone.trim() !== lead.phone.trim() ||
+      email.trim() !== displayEmailValue(lead.email) ||
+      city.trim() !== lead.city.trim() ||
+      address.trim() !== (lead.address ?? "").trim() ||
+      stage !== lead.stage ||
+      qualification !== lead.qualification ||
+      callOutcome !== lead.lastCallOutcome ||
+      project !== lead.project ||
+      plotSize !== lead.plotSize ||
+      assignedTo !== lead.assignedTo ||
+      visitStatus !== lead.siteVisit.status ||
+      visitDate !== (lead.siteVisit.date ?? "") ||
+      visitTime !== (lead.siteVisit.time ?? "") ||
+      pickupRequired !== Boolean(lead.siteVisit.pickupRequired) ||
+      nextFollowUp !== lead.nextFollowUp ||
+      notes !== lead.notes ||
+      addReminder ||
+      (showReason && currentReason !== savedReason)
+    );
+  }, [
+    lead,
+    name,
+    phone,
+    email,
+    city,
+    address,
+    stage,
+    qualification,
+    callOutcome,
+    project,
+    plotSize,
+    assignedTo,
+    visitStatus,
+    visitDate,
+    visitTime,
+    pickupRequired,
+    nextFollowUp,
+    notes,
+    addReminder,
+    notInterestedReasonOption,
+    notInterestedCustomReason,
+  ]);
 
   if (!lead) return null;
 
@@ -208,85 +337,242 @@ export function LeadDetailDrawer({
   const contactDirty =
     name.trim() !== lead.name.trim() ||
     phone.trim() !== lead.phone.trim() ||
-    email.trim() !== lead.email.trim() ||
+    email.trim() !== displayEmailValue(lead.email) ||
     city.trim() !== lead.city.trim() ||
     address.trim() !== (lead.address ?? "").trim();
+
+  const attributionCols = [
+    { label: "Campaign", name: lead.campaignName, id: lead.campaignId },
+    { label: "Ad set", name: lead.adsetName, id: lead.adsetId },
+    { label: "Ad", name: lead.adName, id: lead.adId },
+  ].filter((c) => c.name || c.id);
+
+  const hasAttribution =
+    attributionCols.length > 0 ||
+    Boolean(lead.formName || lead.formId || lead.placement);
+
+  const locationDisplay = [address.trim(), city.trim()].filter(Boolean).join(", ");
+  const waTarget = waDigits(phone);
+
+  const handleSubmit = async (close: () => void) => {
+    const trimmedName = name.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedEmail = email.trim();
+    const trimmedCity = city.trim();
+    const trimmedAddress = address.trim();
+
+    if (!trimmedName) {
+      setEditingContact(true);
+      setContactError("Lead name is required.");
+      return;
+    }
+    if (trimmedPhone.replace(/\D/g, "").length < 7) {
+      setEditingContact(true);
+      setContactError("Enter a valid phone number (at least 7 digits).");
+      return;
+    }
+    if (
+      trimmedEmail &&
+      trimmedEmail !== NO_EMAIL_SENTINEL &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+    ) {
+      setEditingContact(true);
+      setContactError("Enter a valid email address.");
+      return;
+    }
+
+    setContactError(null);
+    setSaveError(null);
+    setSaving(true);
+
+    try {
+      const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
+      const showDisqualifiedReason =
+        stage === "Not Interested" || callOutcome === "Not Interested";
+      const resolvedNotInterestedReason = showDisqualifiedReason
+        ? (notInterestedReasonOption === "Other"
+            ? notInterestedCustomReason.trim() || "Other"
+            : notInterestedReasonOption.trim()) || undefined
+        : undefined;
+      const callLogged =
+        callOutcome !== lead.lastCallOutcome && callOutcome !== "Not Called Yet";
+
+      const saved = await onSave({
+        ...lead,
+        name: trimmedName,
+        phone: trimmedPhone,
+        email: trimmedEmail || NO_EMAIL_SENTINEL,
+        city: trimmedCity || "Bengaluru",
+        address: trimmedAddress,
+        stage,
+        qualification,
+        lastCallOutcome: callOutcome,
+        notInterestedReason: resolvedNotInterestedReason,
+        project,
+        plotSize,
+        assignedTo: targetRep,
+        nextFollowUp: nextFollowUp.trim() || "Updated",
+        followUpUrgency:
+          stage === "Booked" || stage === "Not Interested"
+            ? "None"
+            : reminderDue === "Today" && addReminder
+              ? "Due Today"
+              : lead.followUpUrgency === "None"
+                ? "Upcoming"
+                : lead.followUpUrgency,
+        lastContact: callLogged ? "Just now" : lead.lastContact,
+        siteVisit: {
+          status: visitStatus,
+          date: visitDate || undefined,
+          time: visitTime || undefined,
+          project,
+          pickupRequired,
+        },
+        notes,
+      });
+      if (saved === false) {
+        setSaveError("Could not save changes. Check your connection and try again.");
+        return;
+      }
+      if (addReminder && onCreateReminder) {
+        await onCreateReminder({
+          id: `REM-${Date.now()}`,
+          assignedTo: targetRep,
+          leadId: lead.id,
+          leadName: trimmedName,
+          phone: trimmedPhone,
+          project,
+          source: lead.source,
+          type: reminderType,
+          title: `${nextFollowUp.trim() || `${reminderType} follow-up`} — ${trimmedName}`,
+          dueLabel: reminderDue,
+          time: nextFollowUp.trim() || reminderDue,
+          urgent: reminderDue === "Today",
+          completed: false,
+        });
+      }
+      close();
+    } catch {
+      setSaveError("Something went wrong while saving. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Drawer
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       placement="end"
-      size="md"
+      size="lg"
       aria-label={`Lead details for ${name.trim() || lead.name}`}
     >
       {({ close }) => (
         <>
-          <DrawerHeader
-            title={name.trim() || lead.name}
-            description={`${lead.id}${city.trim() ? ` (${city.trim()})` : ""} — Assigned by ${lead.assignedBy}`}
-          />
-          <DrawerBody className="flex flex-col gap-4">
-            {/* Lead summary + Contact Details */}
-            <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <Avatar
-                    size="lg"
-                    color={lead.avatarColor}
-                    initials={getInitials(name.trim() || lead.name)}
-                  />
-                  <div className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Chip variant="bold" color={stageMeta.chipColor}>
-                        {stageMeta.label}
-                      </Chip>
-                      <Chip variant="caption" color={qualMeta.chipColor}>
-                        {qualMeta.label}
-                      </Chip>
-                      <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
-                        {lead.source}
-                      </Chip>
-                      {contactDirty && !editingContact && (
-                        <Chip variant="subtle" color="orange">
-                          Edited
-                        </Chip>
-                      )}
-                    </div>
-                    <p className="text-caption-1-regular text-text-tertiary">
-                      Assigned: {lead.assignedAt}
+          {/* Docked Identity Header + Primary CTA Bar (kept outside scroll container for ScrollFade) */}
+          <div className="flex shrink-0 flex-col gap-3.5 border-b border-separator-border px-4 pb-3.5">
+            <div className="flex items-start gap-3">
+              <Avatar
+                size="lg"
+                color={lead.avatarColor}
+                initials={getInitials(name.trim() || lead.name)}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <AriaHeading
+                      slot="title"
+                      className="truncate text-title-2-bold text-text-primary"
+                    >
+                      {name.trim() || lead.name}
+                    </AriaHeading>
+                    <p className="mt-0.5 truncate text-caption-1-regular text-text-secondary">
+                      <code dir="ltr" className="tabular-nums">
+                        {lead.id}
+                      </code>
+                      {city.trim() ? ` · ${city.trim()}` : ""} · Assigned{" "}
+                      {lead.assignedAt} via {lead.assignedBy}
                     </p>
                   </div>
+                  <CloseButton
+                    size="sm"
+                    aria-label="Close lead details"
+                    onClick={close}
+                    className="-me-1 shrink-0"
+                  />
                 </div>
 
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  leadingIcon={editingContact ? RiCheckLine : RiEditLine}
-                  onClick={() => {
-                    setContactError(null);
-                    setEditingContact((prev) => !prev);
-                  }}
-                >
-                  {editingContact ? "Done" : "Edit"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Chip variant="bold" color={stageMeta.chipColor}>
+                    {stageMeta.label}
+                  </Chip>
+                  <Chip variant="caption" color={qualMeta.chipColor}>
+                    {qualMeta.label}
+                  </Chip>
+                  <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
+                    {lead.source}
+                  </Chip>
+                  {contactDirty && !editingContact && (
+                    <Chip variant="subtle" color="orange">
+                      Contact Edited
+                    </Chip>
+                  )}
+                </div>
               </div>
+            </div>
 
-              <Divider />
+            <div className="flex flex-wrap items-center gap-2">
+              <ButtonLink
+                variant="primary"
+                size="medium"
+                leadingIcon={RiPhoneLine}
+                href={`tel:${waTarget ? `+${waTarget}` : phone.replace(/\s+/g, "")}`}
+                className="flex-1"
+              >
+                Call now
+              </ButtonLink>
+              <ButtonLink
+                variant="secondary"
+                size="medium"
+                leadingIcon={RiWhatsappLine}
+                href={`https://wa.me/${waTarget}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 text-status-lime-text"
+              >
+                WhatsApp
+              </ButtonLink>
+              <Button
+                variant="secondary"
+                size="medium"
+                leadingIcon={editingContact ? RiCheckLine : RiEditLine}
+                onClick={() => {
+                  setContactError(null);
+                  setEditingContact((prev) => !prev);
+                }}
+              >
+                {editingContact ? "Done" : "Edit"}
+              </Button>
+            </div>
+          </div>
 
-              {editingContact ? (
-                <div className="flex flex-col gap-3">
-                  <Input
-                    label="Full Name"
-                    isRequired
-                    placeholder="Lead full name"
-                    value={name}
-                    onChange={(v) => {
-                      setName(v);
-                      if (contactError) setContactError(null);
-                    }}
-                  />
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <DrawerBody className="flex flex-col gap-3.5 pt-2">
+            {/* 2-Column Split: Contact (left) + Activity Summary (right) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <section className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+                <Eyebrow>Contact</Eyebrow>
+                {editingContact ? (
+                  <div className="flex flex-col gap-2.5">
+                    <Input
+                      label="Full Name"
+                      isRequired
+                      placeholder="Lead full name"
+                      value={name}
+                      onChange={(v) => {
+                        setName(v);
+                        if (contactError) setContactError(null);
+                      }}
+                    />
                     <Input
                       label="Phone Number"
                       isRequired
@@ -297,6 +583,11 @@ export function LeadDetailDrawer({
                         if (contactError) setContactError(null);
                       }}
                     />
+                    {duplicatePhoneLead && (
+                      <p className="text-caption-1-medium text-status-orange-text">
+                        Note: {duplicatePhoneLead.name} ({duplicatePhoneLead.id}) also uses this number.
+                      </p>
+                    )}
                     <Input
                       label="Email"
                       type="email"
@@ -307,13 +598,6 @@ export function LeadDetailDrawer({
                         if (contactError) setContactError(null);
                       }}
                     />
-                  </div>
-                  {duplicatePhoneLead && (
-                    <p className="text-caption-1-medium text-status-orange-text">
-                      Note: {duplicatePhoneLead.name} ({duplicatePhoneLead.id}) also uses this phone number.
-                    </p>
-                  )}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Input
                       label="City"
                       placeholder="e.g. Bengaluru"
@@ -326,166 +610,148 @@ export function LeadDetailDrawer({
                       value={address}
                       onChange={setAddress}
                     />
+                    {contactError && (
+                      <p role="alert" className="text-caption-1-medium text-text-error-primary">
+                        {contactError}
+                      </p>
+                    )}
+                    {contactDirty && (
+                      <div className="flex justify-end">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => {
+                            setName(lead.name);
+                            setPhone(lead.phone);
+                            setEmail(displayEmailValue(lead.email));
+                            setCity(lead.city);
+                            setAddress(lead.address ?? "");
+                            setContactError(null);
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                  {contactError && (
-                    <p role="alert" className="text-caption-1-medium text-text-error-primary">
-                      {contactError}
+                ) : (
+                  <div className="flex flex-col gap-2.5 text-body-regular">
+                    <div className="flex items-center gap-2.5 text-text-primary">
+                      <RiSmartphoneLine
+                        className="size-4 shrink-0 text-foreground-icon-secondary"
+                        aria-hidden
+                      />
+                      <span dir="ltr" className="text-body-medium">
+                        {formatDisplayPhone(phone)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5 text-text-secondary">
+                      <RiMailLine
+                        className="size-4 shrink-0 text-foreground-icon-secondary"
+                        aria-hidden
+                      />
+                      {email.trim() ? (
+                        <span dir="ltr" className="truncate">
+                          {email.trim()}
+                        </span>
+                      ) : (
+                        <span className="text-text-tertiary">No email provided</span>
+                      )}
+                    </div>
+                    <div className="flex items-start gap-2.5 text-text-secondary">
+                      <RiMapPinLine
+                        className="mt-0.5 size-4 shrink-0 text-foreground-icon-secondary"
+                        aria-hidden
+                      />
+                      <span>{locationDisplay || "Bengaluru"}</span>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+                <Eyebrow>Activity</Eyebrow>
+                <div className="flex flex-col gap-2.5">
+                  <div>
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Last contact
                     </p>
-                  )}
-                  {contactDirty && (
-                    <div className="flex justify-end">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => {
-                          setName(lead.name);
-                          setPhone(lead.phone);
-                          setEmail(lead.email);
-                          setCity(lead.city);
-                          setAddress(lead.address ?? "");
-                          setContactError(null);
-                        }}
-                      >
-                        Reset
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2 text-body-regular text-text-secondary">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <RiPhoneLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                      <span dir="ltr" className="text-body-medium text-text-primary">
-                        {phone.trim() || "—"}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <ButtonLink
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={RiPhoneLine}
-                        href={`tel:${phone.replace(/\s+/g, "")}`}
-                      >
-                        Call
-                      </ButtonLink>
-                      <ButtonLink
-                        variant="secondary"
-                        size="xs"
-                        leadingIcon={RiWhatsappLine}
-                        href={`https://wa.me/${phone.replace(/\D/g, "")}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        WhatsApp
-                      </ButtonLink>
-                    </div>
+                    <p className="text-body-medium text-text-primary">
+                      {lead.lastContact || "Not contacted"}
+                    </p>
                   </div>
-                  <div className="flex items-center gap-2.5">
-                    <RiMailLine className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                    <span dir="ltr">{email.trim() || "—"}</span>
+                  <div>
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Assigned
+                    </p>
+                    <p className="text-body-medium text-text-primary">
+                      {lead.assignedAt} · {lead.assignedBy}
+                    </p>
                   </div>
-                  {(address.trim() || city.trim()) && (
-                    <div className="flex items-start gap-2.5">
-                      <RiHome4Line className="mt-0.5 size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                      <span>
-                        {[address.trim(), city.trim()].filter(Boolean).join(", ")}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2.5">
-                    <RiUserReceived2Line className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-                    <span>Last contact: {lead.lastContact}</span>
+                  <div>
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Source
+                    </p>
+                    <p className="text-body-medium text-text-primary">
+                      {lead.placement || lead.source}
+                    </p>
                   </div>
                 </div>
-              )}
+              </section>
             </div>
 
-            {(lead.campaignId ||
-              lead.campaignName ||
-              lead.adId ||
-              lead.adName ||
-              lead.placement ||
-              lead.formName) && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-separator-border bg-background-primary-default p-3.5 text-caption-1-regular">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-caption-1-semibold text-text-secondary">
-                    Ad &amp; Campaign Attribution
-                  </span>
+            {/* 3-Column Scannable Ad & Campaign Attribution Card */}
+            {hasAttribution && (
+              <section className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Eyebrow>Ad &amp; campaign attribution</Eyebrow>
                   {lead.placement && (
                     <Chip variant="subtle" color="blue">
                       {lead.placement}
                     </Chip>
                   )}
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {lead.campaignName && (
-                    <div>
-                      <span className="text-text-tertiary">Campaign: </span>
-                      <span className="text-text-primary">{lead.campaignName}</span>
+
+                {attributionCols.length > 0 && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {attributionCols.map((col) => (
+                      <div key={col.label} className="min-w-0">
+                        <p className="text-caption-1-regular text-text-tertiary">
+                          {col.label}
+                        </p>
+                        {col.name && (
+                          <p className="truncate text-body-medium text-text-primary" title={col.name}>
+                            {col.name}
+                          </p>
+                        )}
+                        {col.id && <CopyIdButton value={col.id} />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {(lead.formName || lead.formId) && (
+                  <div className="border-t border-separator-border pt-2.5">
+                    <p className="text-caption-1-regular text-text-tertiary">
+                      Lead Form
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {lead.formName && (
+                        <span className="text-body-medium text-text-primary">
+                          {lead.formName}
+                        </span>
+                      )}
+                      {lead.formId && <CopyIdButton value={lead.formId} />}
                     </div>
-                  )}
-                  {lead.campaignId && (
-                    <div>
-                      <span className="text-text-tertiary">Campaign ID: </span>
-                      <code dir="ltr" className="tabular-nums text-text-primary">
-                        {lead.campaignId}
-                      </code>
-                    </div>
-                  )}
-                  {lead.adsetName && (
-                    <div>
-                      <span className="text-text-tertiary">Ad Set: </span>
-                      <span className="text-text-primary">{lead.adsetName}</span>
-                    </div>
-                  )}
-                  {lead.adsetId && (
-                    <div>
-                      <span className="text-text-tertiary">Ad Set ID: </span>
-                      <code dir="ltr" className="tabular-nums text-text-primary">
-                        {lead.adsetId}
-                      </code>
-                    </div>
-                  )}
-                  {lead.adName && (
-                    <div>
-                      <span className="text-text-tertiary">Ad: </span>
-                      <span className="text-text-primary">{lead.adName}</span>
-                    </div>
-                  )}
-                  {lead.adId && (
-                    <div>
-                      <span className="text-text-tertiary">Ad ID: </span>
-                      <code dir="ltr" className="tabular-nums text-text-primary">
-                        {lead.adId}
-                      </code>
-                    </div>
-                  )}
-                  {lead.formName && (
-                    <div>
-                      <span className="text-text-tertiary">Form: </span>
-                      <span className="text-text-primary">{lead.formName}</span>
-                    </div>
-                  )}
-                  {lead.formId && (
-                    <div>
-                      <span className="text-text-tertiary">Form ID: </span>
-                      <code dir="ltr" className="tabular-nums text-text-primary">
-                        {lead.formId}
-                      </code>
-                    </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                )}
+              </section>
             )}
 
-            <Divider />
+            {/* Call & Lead Qualification Card */}
+            <section className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <Eyebrow>Call &amp; lead qualification</Eyebrow>
 
-            {/* Call & Qualification */}
-            <div className="flex flex-col gap-3">
-              <h3 className="text-caption-1-semibold text-text-secondary">
-                Call &amp; Lead Qualification
-              </h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Select
                   label="Lead Stage"
@@ -533,24 +799,24 @@ export function LeadDetailDrawer({
                     </SelectItem>
                   ))}
                 </Select>
+
+                <Select
+                  label="Last Call Outcome"
+                  selectedKey={callOutcome}
+                  onSelectionChange={(key) => {
+                    if (key) setCallOutcome(String(key) as CallDisposition);
+                  }}
+                >
+                  {DISPOSITIONS.map((d) => (
+                    <SelectItem key={d} id={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </Select>
               </div>
 
-              <Select
-                label="Last Call Outcome"
-                selectedKey={callOutcome}
-                onSelectionChange={(key) => {
-                  if (key) setCallOutcome(String(key) as CallDisposition);
-                }}
-              >
-                {DISPOSITIONS.map((d) => (
-                  <SelectItem key={d} id={d}>
-                    {d}
-                  </SelectItem>
-                ))}
-              </Select>
-
               {(stage === "Not Interested" || callOutcome === "Not Interested") && (
-                <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-primary-default p-3">
+                <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-secondary-default p-3">
                   <Select
                     label="Not Interested Reason"
                     placeholder="Select exact reason..."
@@ -608,18 +874,11 @@ export function LeadDetailDrawer({
                   ))}
                 </Select>
               </div>
-            </div>
+            </section>
 
-            <Divider />
-
-            {/* Site Visit Scheduling */}
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <RiMapPinLine className="size-4 text-status-orange-text" aria-hidden />
-                <h3 className="text-caption-1-semibold text-text-secondary">
-                  Site Visit Tracking
-                </h3>
-              </div>
+            {/* Site Visit & Follow-up Card */}
+            <section className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+              <Eyebrow icon={RiMapPinLine}>Site visit &amp; follow-up</Eyebrow>
 
               <Select
                 label="Site Visit Status"
@@ -628,7 +887,12 @@ export function LeadDetailDrawer({
                   if (key) {
                     const next = String(key) as SiteVisitStatus;
                     setVisitStatus(next);
-                    if (next === "Scheduled" && (stage === "New" || stage === "Contacted" || stage === "Qualified")) {
+                    if (
+                      next === "Scheduled" &&
+                      (stage === "New" ||
+                        stage === "Contacted" ||
+                        stage === "Qualified")
+                    ) {
                       setStage("Visit Scheduled");
                     } else if (next === "Completed" && stage !== "Booked") {
                       setStage("Visit Done");
@@ -647,7 +911,7 @@ export function LeadDetailDrawer({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Input
                     label="Visit Date"
-                    placeholder="e.g. Dec 8, 2026"
+                    placeholder="e.g. Dec 20, 2026"
                     value={visitDate}
                     onChange={setVisitDate}
                   />
@@ -668,27 +932,41 @@ export function LeadDetailDrawer({
                   Cab / Site pickup required
                 </Switch>
               )}
-            </div>
 
-            <Divider />
+              <Divider />
 
-            {/* Follow-up & Notes */}
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2">
-                <RiCalendarLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                <h3 className="text-caption-1-semibold text-text-secondary">
-                  Follow-up &amp; Remarks
-                </h3>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-1.5">
+                  <RiCalendarLine
+                    className="size-3.5 text-foreground-icon-secondary"
+                    aria-hidden
+                  />
+                  <span className="text-caption-1-semibold text-text-secondary">
+                    Next Follow-up
+                  </span>
+                </div>
+                <Input
+                  label="Follow-up Reminder"
+                  placeholder="e.g. Tomorrow, 11:00 AM"
+                  value={nextFollowUp}
+                  onChange={setNextFollowUp}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_FOLLOW_UPS.map((preset) => (
+                    <Button
+                      key={preset}
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setNextFollowUp(preset)}
+                    >
+                      {preset}
+                    </Button>
+                  ))}
+                </div>
               </div>
-              <Input
-                label="Next Follow-up Reminder"
-                placeholder="e.g. Tomorrow, 11:00 AM"
-                value={nextFollowUp}
-                onChange={setNextFollowUp}
-              />
 
               {onCreateReminder && (
-                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-primary-default p-3">
+                <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
                   <Switch isSelected={addReminder} onChange={setAddReminder}>
                     Add to Follow-ups checklist
                   </Switch>
@@ -699,7 +977,10 @@ export function LeadDetailDrawer({
                         size="sm"
                         selectedKey={reminderType}
                         onSelectionChange={(k) => {
-                          if (k) setReminderType(String(k) as FollowUpReminder["type"]);
+                          if (k)
+                            setReminderType(
+                              String(k) as FollowUpReminder["type"],
+                            );
                         }}
                       >
                         <SelectItem key="call" id="call">Call</SelectItem>
@@ -712,7 +993,10 @@ export function LeadDetailDrawer({
                         size="sm"
                         selectedKey={reminderDue}
                         onSelectionChange={(k) => {
-                          if (k) setReminderDue(String(k) as FollowUpReminder["dueLabel"]);
+                          if (k)
+                            setReminderDue(
+                              String(k) as FollowUpReminder["dueLabel"],
+                            );
                         }}
                       >
                         <SelectItem key="Today" id="Today">Today</SelectItem>
@@ -731,165 +1015,91 @@ export function LeadDetailDrawer({
                 onChange={setNotes}
                 rows={3}
               />
-            </div>
+            </section>
 
+            {/* Real-Time Activity Log */}
             {activities.length > 0 && (
-              <>
-                <Divider />
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <RiHistoryLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                    <h3 className="text-caption-1-semibold text-text-secondary">
-                      Real-Time Activity Log
-                    </h3>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {activities.slice(0, 8).map((act) => (
-                      <div
-                        key={act.id}
-                        className="rounded-xl border border-separator-border bg-background-primary-default px-3 py-2 text-caption-1-regular"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-caption-1-semibold text-text-primary">
-                            {act.actorName || "System"}
-                          </span>
-                          <span className="text-text-tertiary">
-                            {new Date(act.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-text-secondary">{act.summary}</p>
+              <section className="flex flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-primary-default p-4">
+                <Eyebrow icon={RiHistoryLine}>
+                  Real-time activity log ({activities.length})
+                </Eyebrow>
+                <div className="flex flex-col gap-2">
+                  {activities.slice(0, 10).map((act) => (
+                    <div
+                      key={act.id}
+                      className="rounded-xl border border-separator-border bg-background-secondary-default px-3 py-2 text-caption-1-regular"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-caption-1-semibold text-text-primary">
+                          {act.actorName || "System"}
+                        </span>
+                        <span className="text-text-tertiary">
+                          {new Date(act.createdAt).toLocaleString()}
+                        </span>
                       </div>
-                    ))}
-                  </div>
+                      <p className="mt-0.5 text-text-secondary">{act.summary}</p>
+                    </div>
+                  ))}
                 </div>
-              </>
+              </section>
             )}
           </DrawerBody>
-          <DrawerFooter className="flex w-full items-center justify-between gap-2">
-            <div>
-              {onDelete && (
-                <Button
-                  variant={confirmDelete ? "danger" : "secondary"}
-                  size="small"
-                  leadingIcon={RiDeleteBinLine}
-                  aria-label={confirmDelete ? `Confirm delete ${lead.name}` : `Delete ${lead.name}`}
-                  onClick={async () => {
-                    if (!confirmDelete) {
-                      setConfirmDelete(true);
-                      return;
-                    }
-                    await onDelete(lead.id);
-                    close();
-                  }}
-                >
-                  {confirmDelete ? "Confirm" : "Delete"}
-                </Button>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" onClick={close}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                disabled={saving}
-                onClick={async () => {
-                  const trimmedName = name.trim();
-                  const trimmedPhone = phone.trim();
-                  const trimmedEmail = email.trim();
-                  const trimmedCity = city.trim();
-                  const trimmedAddress = address.trim();
 
-                  if (!trimmedName) {
-                    setEditingContact(true);
-                    setContactError("Lead name is required.");
-                    return;
-                  }
-                  if (trimmedPhone.replace(/\D/g, "").length < 7) {
-                    setEditingContact(true);
-                    setContactError("Enter a valid phone number (at least 7 digits).");
-                    return;
-                  }
-                  if (
-                    trimmedEmail &&
-                    trimmedEmail !== "not-provided@prospect.in" &&
-                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
-                  ) {
-                    setEditingContact(true);
-                    setContactError("Enter a valid email address.");
-                    return;
-                  }
-
-                  setContactError(null);
-                  setSaving(true);
-                  try {
-                    const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
-                    const showDisqualifiedReason =
-                      stage === "Not Interested" || callOutcome === "Not Interested";
-                    const resolvedNotInterestedReason = showDisqualifiedReason
-                      ? (notInterestedReasonOption === "Other"
-                          ? notInterestedCustomReason.trim() || "Other"
-                          : notInterestedReasonOption.trim()) || undefined
-                      : undefined;
-                    const saved = await onSave({
-                      ...lead,
-                      name: trimmedName,
-                      phone: trimmedPhone,
-                      email: trimmedEmail || "not-provided@prospect.in",
-                      city: trimmedCity || "Bengaluru",
-                      address: trimmedAddress,
-                      stage,
-                      qualification,
-                      lastCallOutcome: callOutcome,
-                      notInterestedReason: resolvedNotInterestedReason,
-                      project,
-                      plotSize,
-                      assignedTo: targetRep,
-                      nextFollowUp: nextFollowUp.trim() || "Updated",
-                      followUpUrgency:
-                        stage === "Booked" || stage === "Not Interested"
-                          ? "None"
-                          : reminderDue === "Today" && addReminder
-                            ? "Due Today"
-                            : lead.followUpUrgency === "None"
-                              ? "Upcoming"
-                              : lead.followUpUrgency,
-                      lastContact: "Just now",
-                      siteVisit: {
-                        status: visitStatus,
-                        date: visitDate || undefined,
-                        time: visitTime || undefined,
-                        project,
-                        pickupRequired,
-                      },
-                      notes,
-                    });
-                    if (saved === false) return;
-                    if (addReminder && onCreateReminder) {
-                      await onCreateReminder({
-                        id: `REM-${Date.now()}`,
-                        assignedTo: targetRep,
-                        leadId: lead.id,
-                        leadName: trimmedName,
-                        phone: trimmedPhone,
-                        project,
-                        source: lead.source,
-                        type: reminderType,
-                        title: `${nextFollowUp.trim() || `${reminderType} follow-up`} — ${trimmedName}`,
-                        dueLabel: reminderDue,
-                        time: nextFollowUp.trim() || reminderDue,
-                        urgent: reminderDue === "Today",
-                        completed: false,
-                      });
-                    }
-                    close();
-                  } finally {
-                    setSaving(false);
-                  }
-                }}
+          <DrawerFooter
+            className={cx(
+              "flex w-full flex-col gap-2 border-t border-separator-border pt-3",
+            )}
+          >
+            {saveError && (
+              <p
+                role="alert"
+                className="text-caption-1-medium text-text-error-primary"
               >
-                {saving ? "Updating…" : "Update"}
-              </Button>
+                {saveError}
+              </p>
+            )}
+            <div className="flex w-full items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                {onDelete && (
+                  <Button
+                    variant={confirmDelete ? "danger" : "ghost"}
+                    size="small"
+                    leadingIcon={RiDeleteBinLine}
+                    aria-label={
+                      confirmDelete
+                        ? `Confirm delete ${lead.name}`
+                        : `Delete ${lead.name}`
+                    }
+                    onClick={async () => {
+                      if (!confirmDelete) {
+                        setConfirmDelete(true);
+                        return;
+                      }
+                      await onDelete(lead.id);
+                      close();
+                    }}
+                  >
+                    {confirmDelete ? "Confirm delete" : "Delete lead"}
+                  </Button>
+                )}
+                {dirty && (
+                  <span className="text-caption-1-regular text-text-tertiary">
+                    Unsaved changes
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" onClick={close}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={saving}
+                  onClick={() => handleSubmit(close)}
+                >
+                  {saving ? "Updating…" : "Update lead"}
+                </Button>
+              </div>
             </div>
           </DrawerFooter>
         </>
