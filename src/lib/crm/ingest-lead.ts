@@ -4,6 +4,7 @@ import {
   generateLeadId,
   normalizePhoneDigits,
   type LeadSource,
+  type PlotSizePref,
 } from "@/data/crm-data";
 
 export interface IncomingLeadPayload {
@@ -74,6 +75,12 @@ export interface IncomingLeadPayload {
   form_id?: string;
   form_name?: string;
   placement?: string;
+  meta_leadgen_id?: string;
+  ctwa_clid?: string;
+  fbc?: string;
+  fbp?: string;
+  event_source_url?: string;
+  event_id?: string;
 }
 
 export interface MetaIntegrationConfig {
@@ -484,7 +491,7 @@ async function tryMergeExistingLead(
   const { data: existing } = await supabase
     .from("leads")
     .select(
-      "id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement",
+      "id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url",
     )
     .eq("phone_normalized", ctx.normalizedPhone)
     .limit(1)
@@ -520,6 +527,21 @@ async function tryMergeExistingLead(
   }
   if (!existing.placement && payload.placement) {
     backfill.placement = payload.placement;
+  }
+  if (!existing.meta_leadgen_id && payload.meta_leadgen_id) {
+    backfill.meta_leadgen_id = payload.meta_leadgen_id.trim();
+  }
+  if (!existing.ctwa_clid && payload.ctwa_clid) {
+    backfill.ctwa_clid = payload.ctwa_clid.trim();
+  }
+  if (!existing.fbc && payload.fbc) {
+    backfill.fbc = payload.fbc.trim();
+  }
+  if (!existing.fbp && payload.fbp) {
+    backfill.fbp = payload.fbp.trim();
+  }
+  if (!existing.event_source_url && payload.event_source_url) {
+    backfill.event_source_url = payload.event_source_url.trim();
   }
   if (
     existing.source === "WhatsApp" &&
@@ -776,6 +798,20 @@ export async function ingestNormalizedLead(
     const pickupLoc = (payload.pickup || payload.pickupLocation || "").trim();
     const hasVisitBooking = Boolean(visitDate);
 
+    const rawFbclid = (payload.fbclid || url.searchParams.get("fbclid") || "").trim();
+    const resolvedFbc =
+      (payload.fbc || url.searchParams.get("fbc") || "").trim() ||
+      (rawFbclid ? `fb.1.${Date.now()}.${rawFbclid}` : "");
+    const resolvedFbp = (payload.fbp || url.searchParams.get("fbp") || "").trim();
+    const resolvedEventSourceUrl = (
+      payload.event_source_url ||
+      url.searchParams.get("event_source_url") ||
+      ""
+    ).trim();
+    const resolvedMetaLeadgenId = payload.meta_leadgen_id?.trim() || "";
+    const resolvedCtwaClid = payload.ctwa_clid?.trim() || "";
+    const resolvedEventId = (payload.event_id || url.searchParams.get("event_id") || "").trim();
+
     const { error: insertError } = await supabase.from("leads").insert({
       id: leadId,
       name,
@@ -813,6 +849,11 @@ export async function ingestNormalizedLead(
       form_id: payload.form_id?.trim() || null,
       form_name: payload.form_name?.trim() || null,
       placement: payload.placement?.trim() || null,
+      meta_leadgen_id: resolvedMetaLeadgenId || null,
+      ctwa_clid: resolvedCtwaClid || null,
+      fbc: resolvedFbc || null,
+      fbp: resolvedFbp || null,
+      event_source_url: resolvedEventSourceUrl || null,
     });
 
     if (insertError) {
@@ -851,6 +892,54 @@ export async function ingestNormalizedLead(
       lead_id: leadId,
       message: `Created ${leadId} (${assignedTo ? "auto-assigned" : "Unassigned Queue"}).`,
     });
+
+    // Fire server-side Meta CAPI Lead event for non-Instant-Form channels (Website, CTWA WhatsApp, Portals, Google Ads)
+    // so Pixel 1967459823851800 receives hashed customer match signals + deduplicated event_id.
+    if (!resolvedMetaLeadgenId) {
+      try {
+        const { dispatchMetaCapiEvent, readMetaCapiConfig } = await import(
+          "@/lib/meta/capi"
+        );
+        const { config } = await readMetaCapiConfig(supabase);
+        if (config.enabled && config.stageToggles.sendLeadOnCapture) {
+          await dispatchMetaCapiEvent(
+            supabase,
+            {
+              id: leadId,
+              name,
+              phone,
+              email,
+              city: city || "Bengaluru",
+              source,
+              stage: hasVisitBooking ? "Visit Scheduled" : "New",
+              qualification: hasVisitBooking ? "Warm" : "Pending",
+              project,
+              plotSize: plotSize as PlotSizePref,
+              assignedTo: assignedTo ?? "unassigned",
+              assignedBy: assignedTo ? "Auto-Assigned (Round-Robin)" : "Webhook Queue",
+              assignedAt: assignedAtDisplay,
+              lastCallOutcome: "Not Called Yet",
+              lastContact: "Not contacted",
+              nextFollowUp: hasVisitBooking ? `Visit on ${visitDate}` : "Call within 15 mins",
+              followUpUrgency: "Due Today",
+              siteVisit: hasVisitBooking
+                ? { status: "Scheduled", date: visitDate, project, pickupRequired: Boolean(pickupLoc) }
+                : { status: "None" },
+              notes: combinedNotes || `Captured live from ${source}.`,
+              avatarColor: "blue",
+              ctwaClid: resolvedCtwaClid || undefined,
+              fbc: resolvedFbc || undefined,
+              fbp: resolvedFbp || undefined,
+              eventSourceUrl: resolvedEventSourceUrl || undefined,
+            },
+            "Lead",
+            { eventIdOverride: resolvedEventId || undefined },
+          );
+        }
+      } catch {
+        // Non-blocking: CAPI failures are logged internally and never break webhook capture
+      }
+    }
 
     return {
       statusCode: 201,

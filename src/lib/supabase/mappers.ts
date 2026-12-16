@@ -7,6 +7,7 @@ import type {
   LeadActivity,
   LeadSource,
   LeadStage,
+  MetaCapiEventLog,
   ProjectDetail,
   ProjectStatus,
   QualificationStatus,
@@ -81,6 +82,27 @@ export interface DbLeadRow {
   form_id?: string | null;
   form_name?: string | null;
   placement?: string | null;
+  not_interested_reason?: string | null;
+  meta_leadgen_id?: string | null;
+  ctwa_clid?: string | null;
+  fbc?: string | null;
+  fbp?: string | null;
+  event_source_url?: string | null;
+}
+
+export interface DbMetaCapiEventRow {
+  id: string;
+  lead_id: string | null;
+  dataset_id: string;
+  event_name: string;
+  action_source: string;
+  event_id: string;
+  status: "sent" | "failed" | "skipped";
+  http_status: number | null;
+  events_received: number | null;
+  fbtrace_id: string | null;
+  error_message: string | null;
+  created_at: string;
 }
 
 export interface DbWebhookEventRow {
@@ -230,6 +252,12 @@ export function mapDbLead(row: DbLeadRow): Lead {
     formId: row.form_id ?? undefined,
     formName: row.form_name ?? undefined,
     placement: row.placement ?? undefined,
+    notInterestedReason: row.not_interested_reason ?? undefined,
+    metaLeadgenId: row.meta_leadgen_id ?? undefined,
+    ctwaClid: row.ctwa_clid ?? undefined,
+    fbc: row.fbc ?? undefined,
+    fbp: row.fbp ?? undefined,
+    eventSourceUrl: row.event_source_url ?? undefined,
   };
 }
 
@@ -268,6 +296,29 @@ export function mapLeadToDb(lead: Lead): DbLeadRow {
     form_id: lead.formId ?? null,
     form_name: lead.formName ?? null,
     placement: lead.placement ?? null,
+    not_interested_reason: lead.notInterestedReason ?? null,
+    meta_leadgen_id: lead.metaLeadgenId ?? null,
+    ctwa_clid: lead.ctwaClid ?? null,
+    fbc: lead.fbc ?? null,
+    fbp: lead.fbp ?? null,
+    event_source_url: lead.eventSourceUrl ?? null,
+  };
+}
+
+export function mapDbMetaCapiEvent(row: DbMetaCapiEventRow): MetaCapiEventLog {
+  return {
+    id: row.id,
+    leadId: row.lead_id ?? undefined,
+    datasetId: row.dataset_id,
+    eventName: row.event_name,
+    actionSource: row.action_source,
+    eventId: row.event_id,
+    status: row.status,
+    httpStatus: row.http_status ?? undefined,
+    eventsReceived: row.events_received ?? undefined,
+    fbtraceId: row.fbtrace_id ?? undefined,
+    errorMessage: row.error_message ?? undefined,
+    createdAt: row.created_at,
   };
 }
 

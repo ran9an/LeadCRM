@@ -165,6 +165,78 @@ export interface Lead {
   formId?: string;
   formName?: string;
   placement?: string;
+  notInterestedReason?: string;
+  metaLeadgenId?: string;
+  ctwaClid?: string;
+  fbc?: string;
+  fbp?: string;
+  eventSourceUrl?: string;
+}
+
+export const NOT_INTERESTED_REASONS = [
+  "Location / Distance Issue",
+  "Pricing / Budget Mismatch",
+  "Legality / Approval Doubt",
+  "Looking Outside Bengaluru",
+  "Purchased Elsewhere",
+  "Looking for Flat / Apartment (Not Plot)",
+  "Not Looking Anymore / Casual Inquiry",
+  "Unreachable / Invalid Number",
+  "Other",
+] as const;
+
+export type NotInterestedReasonOption = (typeof NOT_INTERESTED_REASONS)[number];
+
+export interface MetaCapiStageToggles {
+  sendLeadOnCapture: boolean;
+  sendQualifiedOnHotOrQualified: boolean;
+  sendScheduleOnVisitScheduled: boolean;
+  sendVisitDone: boolean;
+  sendPurchaseOnBooked: boolean;
+  sendDisqualifiedOnNotInterested: boolean;
+}
+
+export interface MetaCapiConfig {
+  enabled: boolean;
+  pixelId: string;
+  capiAccessToken?: string;
+  testEventCode?: string;
+  projectValues: Record<string, number>;
+  stageToggles: MetaCapiStageToggles;
+}
+
+export const DEFAULT_META_CAPI_CONFIG: MetaCapiConfig = {
+  enabled: true,
+  pixelId: "1967459823851800",
+  capiAccessToken: "",
+  testEventCode: "",
+  projectValues: {
+    "Aloka Green County": 3660000,
+    "Bhumika Panorama Enclave Phase I": 4198000,
+  },
+  stageToggles: {
+    sendLeadOnCapture: true,
+    sendQualifiedOnHotOrQualified: true,
+    sendScheduleOnVisitScheduled: true,
+    sendVisitDone: true,
+    sendPurchaseOnBooked: true,
+    sendDisqualifiedOnNotInterested: true,
+  },
+};
+
+export interface MetaCapiEventLog {
+  id: string;
+  leadId?: string;
+  datasetId: string;
+  eventName: string;
+  actionSource: string;
+  eventId: string;
+  status: "sent" | "failed" | "skipped";
+  httpStatus?: number;
+  eventsReceived?: number;
+  fbtraceId?: string;
+  errorMessage?: string;
+  createdAt: string;
 }
 
 export interface FollowUpReminder {

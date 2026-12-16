@@ -465,6 +465,7 @@ export async function POST(request: Request) {
               campaign_name: enriched?.campaignName,
               campaign: enriched?.campaignName || msg.referral?.headline,
               placement: isCtwa ? "Meta CTWA (WhatsApp)" : "Direct WhatsApp",
+              ctwa_clid: msg.referral?.ctwa_clid || undefined,
               notes: [
                 `WhatsApp message: ${textBody}`,
                 msg.referral?.headline
@@ -670,6 +671,10 @@ export async function POST(request: Request) {
       campaign_name: enriched?.campaignName || payload.campaign_name,
       campaign: enriched?.campaignName || ctwa?.title || payload.campaign,
       placement,
+      ctwa_clid:
+        ctwa?.ctwaClid ||
+        (ctwa as { ctwa_clid?: string } | undefined)?.ctwa_clid ||
+        payload.ctwa_clid,
       notes: [
         msgText
           ? `WhatsApp message: ${msgText}`

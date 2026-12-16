@@ -30,6 +30,7 @@ import { Switch } from "@/components/base/switch/switch";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
   DEFAULT_PROJECT_NAMES,
+  NOT_INTERESTED_REASONS,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
   STAGE_CONFIG,
@@ -67,6 +68,7 @@ const DISPOSITIONS: CallDisposition[] = [
 ];
 const PLOT_SIZES: PlotSizePref[] = [
   "30×40 (1200 sq.ft)",
+  "30×45 (1350 sq.ft)",
   "30×50 (1500 sq.ft)",
   "40×60 (2400 sq.ft)",
   "50×80 (4000 sq.ft)",
@@ -137,6 +139,8 @@ export function LeadDetailDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [assignedTo, setAssignedTo] = useState("");
   const [notes, setNotes] = useState("");
+  const [notInterestedReasonOption, setNotInterestedReasonOption] = useState("");
+  const [notInterestedCustomReason, setNotInterestedCustomReason] = useState("");
 
   useEffect(() => {
     if (lead) {
@@ -164,6 +168,21 @@ export function LeadDetailDrawer({
       setConfirmDelete(false);
       setAssignedTo(lead.assignedTo);
       setNotes(lead.notes);
+
+      const savedReason = (lead.notInterestedReason ?? "").trim();
+      const builtInMatch = NOT_INTERESTED_REASONS.find(
+        (reason) => reason !== "Other" && reason === savedReason,
+      );
+      if (builtInMatch) {
+        setNotInterestedReasonOption(builtInMatch);
+        setNotInterestedCustomReason("");
+      } else if (savedReason) {
+        setNotInterestedReasonOption("Other");
+        setNotInterestedCustomReason(savedReason);
+      } else {
+        setNotInterestedReasonOption("");
+        setNotInterestedCustomReason("");
+      }
     }
   }, [lead]);
 
@@ -529,6 +548,36 @@ export function LeadDetailDrawer({
                 ))}
               </Select>
 
+              {(stage === "Not Interested" || callOutcome === "Not Interested") && (
+                <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-primary-default p-3">
+                  <Select
+                    label="Not Interested Reason"
+                    placeholder="Select exact reason..."
+                    selectedKey={notInterestedReasonOption || null}
+                    onSelectionChange={(key) => {
+                      if (key) setNotInterestedReasonOption(String(key));
+                    }}
+                  >
+                    {NOT_INTERESTED_REASONS.map((reason) => (
+                      <SelectItem key={reason} id={reason}>
+                        {reason}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                  {notInterestedReasonOption === "Other" && (
+                    <Input
+                      label="Exact Pain Point"
+                      placeholder="e.g. Budget max 25L, wants east-facing corner plot near metro…"
+                      value={notInterestedCustomReason}
+                      onChange={setNotInterestedCustomReason}
+                    />
+                  )}
+                  <p className="text-caption-1-regular text-text-tertiary">
+                    Logged in CRM notes and synced as a Meta CAPI DisqualifiedLead signal (when enabled).
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Select
                   label="Interested Project"
@@ -774,6 +823,13 @@ export function LeadDetailDrawer({
                   setSaving(true);
                   try {
                     const targetRep = salesReps ? assignedTo || "unassigned" : lead.assignedTo;
+                    const showDisqualifiedReason =
+                      stage === "Not Interested" || callOutcome === "Not Interested";
+                    const resolvedNotInterestedReason = showDisqualifiedReason
+                      ? (notInterestedReasonOption === "Other"
+                          ? notInterestedCustomReason.trim() || "Other"
+                          : notInterestedReasonOption.trim()) || undefined
+                      : undefined;
                     const saved = await onSave({
                       ...lead,
                       name: trimmedName,
@@ -784,6 +840,7 @@ export function LeadDetailDrawer({
                       stage,
                       qualification,
                       lastCallOutcome: callOutcome,
+                      notInterestedReason: resolvedNotInterestedReason,
                       project,
                       plotSize,
                       assignedTo: targetRep,

@@ -2,20 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/base/toast/toast";
-import type {
-  CrmUser,
-  FollowUpReminder,
-  Lead,
-  LeadActivity,
-  LeadStage,
-  ProjectDetail,
-  SalesRep,
-  WebhookEvent,
+import {
+  DEFAULT_META_CAPI_CONFIG,
+  type CrmUser,
+  type FollowUpReminder,
+  type Lead,
+  type LeadActivity,
+  type LeadStage,
+  type MetaCapiConfig,
+  type MetaCapiEventLog,
+  type ProjectDetail,
+  type SalesRep,
+  type WebhookEvent,
 } from "@/data/crm-data";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   mapDbActivity,
   mapDbLead,
+  mapDbMetaCapiEvent,
   mapDbProject,
   mapDbReminder,
   mapDbWebhookEvent,
@@ -24,6 +28,7 @@ import {
   mapProjectToDb,
   type DbLeadActivityRow,
   type DbLeadRow,
+  type DbMetaCapiEventRow,
   type DbProfileRow,
   type DbProjectRow,
   type DbReminderRow,
@@ -52,6 +57,10 @@ export function useCrmRealtime() {
     pageName?: string;
     pageAccessToken?: string;
   }>({});
+  const [metaCapiConfig, setMetaCapiConfig] = useState<MetaCapiConfig>(
+    DEFAULT_META_CAPI_CONFIG,
+  );
+  const [metaCapiEvents, setMetaCapiEvents] = useState<MetaCapiEventLog[]>([]);
 
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
@@ -132,24 +141,39 @@ export function useCrmRealtime() {
         setActivities((activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity));
       }
       if (profileRow.role === "Admin") {
-        const [{ data: eventsData }, { data: routingSetting }, { data: metaSetting }] =
-          await Promise.all([
-            supabase
-              .from("webhook_events")
-              .select("*")
-              .order("created_at", { ascending: false })
-              .limit(50),
-            supabase
-              .from("crm_settings")
-              .select("value")
-              .eq("key", "webhook_routing")
-              .maybeSingle(),
-            supabase
-              .from("crm_settings")
-              .select("value")
-              .eq("key", "meta_integration")
-              .maybeSingle(),
-          ]);
+        const [
+          { data: eventsData },
+          { data: routingSetting },
+          { data: metaSetting },
+          { data: capiSetting },
+          { data: capiLogs },
+        ] = await Promise.all([
+          supabase
+            .from("webhook_events")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(50),
+          supabase
+            .from("crm_settings")
+            .select("value")
+            .eq("key", "webhook_routing")
+            .maybeSingle(),
+          supabase
+            .from("crm_settings")
+            .select("value")
+            .eq("key", "meta_integration")
+            .maybeSingle(),
+          supabase
+            .from("crm_settings")
+            .select("value")
+            .eq("key", "meta_capi")
+            .maybeSingle(),
+          supabase
+            .from("meta_capi_events")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(50),
+        ]);
         if (eventsData) {
           setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
         }
@@ -157,6 +181,26 @@ export function useCrmRealtime() {
         setWebhookAutoAssign(settingVal?.autoAssign === true);
         if (metaSetting?.value && typeof metaSetting.value === "object") {
           setMetaConfig(metaSetting.value as typeof metaConfig);
+        }
+        if (capiSetting?.value && typeof capiSetting.value === "object") {
+          const rawCapi = capiSetting.value as Partial<MetaCapiConfig>;
+          setMetaCapiConfig({
+            ...DEFAULT_META_CAPI_CONFIG,
+            ...rawCapi,
+            projectValues: {
+              ...DEFAULT_META_CAPI_CONFIG.projectValues,
+              ...(rawCapi.projectValues ?? {}),
+            },
+            stageToggles: {
+              ...DEFAULT_META_CAPI_CONFIG.stageToggles,
+              ...(rawCapi.stageToggles ?? {}),
+            },
+          });
+        }
+        if (capiLogs) {
+          setMetaCapiEvents(
+            (capiLogs as DbMetaCapiEventRow[]).map(mapDbMetaCapiEvent),
+          );
         }
       }
     } finally {
@@ -474,11 +518,47 @@ export function useCrmRealtime() {
       }
     }
 
+    const triggerMetaCapiSync = async (payload: {
+      leadId: string;
+      previousStage?: LeadStage;
+      previousQualification?: Lead["qualification"];
+      previousSiteVisitStatus?: Lead["siteVisit"]["status"];
+    }) => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) return;
+        const res = await fetch("/api/meta/capi", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok && currentUserRef.current?.role === "Admin") {
+          const { data: freshLogs } = await supabase
+            .from("meta_capi_events")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(50);
+          if (freshLogs) {
+            setMetaCapiEvents(
+              (freshLogs as DbMetaCapiEventRow[]).map(mapDbMetaCapiEvent),
+            );
+          }
+        }
+      } catch {
+        // Non-blocking: CAPI dispatch failures never block CRM lead updates
+      }
+    };
+
     const statusChanged =
       !prevLead ||
       prevLead.stage !== updated.stage ||
       prevLead.qualification !== updated.qualification ||
       prevLead.lastCallOutcome !== updated.lastCallOutcome ||
+      (prevLead.notInterestedReason ?? "") !== (updated.notInterestedReason ?? "") ||
       prevLead.notes !== updated.notes ||
       prevLead.siteVisit.status !== updated.siteVisit.status;
 
@@ -490,12 +570,22 @@ export function useCrmRealtime() {
       );
     }
     if (statusChanged) {
+      const reasonSuffix = updated.notInterestedReason
+        ? ` · Reason: ${updated.notInterestedReason}`
+        : "";
       await logActivity(
         updated.id,
         "call",
-        `${updated.stage} (${updated.qualification}) · ${updated.lastCallOutcome}`,
+        `${updated.stage} (${updated.qualification}) · ${updated.lastCallOutcome}${reasonSuffix}`,
       );
     }
+
+    void triggerMetaCapiSync({
+      leadId: updated.id,
+      previousStage: prevLead?.stage,
+      previousQualification: prevLead?.qualification,
+      previousSiteVisitStatus: prevLead?.siteVisit.status,
+    });
 
     toast.success("Synced in real time", {
       description:
@@ -546,6 +636,39 @@ export function useCrmRealtime() {
     }
     setLeads((prev) => prev.map((l) => (l.id === leadId ? updated : l)));
     await logActivity(leadId, "stage_change", `Stage moved from ${target.stage} → ${nextStage}`);
+    void (async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        if (!token) return;
+        const res = await fetch("/api/meta/capi", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            leadId,
+            previousStage: target.stage,
+            previousSiteVisitStatus: target.siteVisit.status,
+          }),
+        });
+        if (res.ok && currentUserRef.current?.role === "Admin") {
+          const { data: freshLogs } = await supabase
+            .from("meta_capi_events")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(50);
+          if (freshLogs) {
+            setMetaCapiEvents(
+              (freshLogs as DbMetaCapiEventRow[]).map(mapDbMetaCapiEvent),
+            );
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+    })();
     toast.success("Status synced", {
       description: `${target.name} moved to ${nextStage}.`,
     });
@@ -679,13 +802,23 @@ export function useCrmRealtime() {
 
   const refreshWebhookEvents = async () => {
     const supabase = getSupabaseBrowserClient();
-    const { data } = await supabase
-      .from("webhook_events")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (data) {
-      setWebhookEvents((data as DbWebhookEventRow[]).map(mapDbWebhookEvent));
+    const [{ data: eventsData }, { data: capiData }] = await Promise.all([
+      supabase
+        .from("webhook_events")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("meta_capi_events")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
+    if (eventsData) {
+      setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
+    }
+    if (capiData) {
+      setMetaCapiEvents((capiData as DbMetaCapiEventRow[]).map(mapDbMetaCapiEvent));
     }
   };
 
@@ -999,6 +1132,36 @@ export function useCrmRealtime() {
     });
   };
 
+  const saveMetaCapiConfig = async (next: MetaCapiConfig) => {
+    const supabase = getSupabaseBrowserClient();
+    const cleaned: MetaCapiConfig = {
+      enabled: Boolean(next.enabled),
+      pixelId: next.pixelId?.trim() || DEFAULT_META_CAPI_CONFIG.pixelId,
+      capiAccessToken: next.capiAccessToken?.trim() ?? "",
+      testEventCode: next.testEventCode?.trim() ?? "",
+      projectValues: next.projectValues,
+      stageToggles: next.stageToggles,
+    };
+    const { error } = await supabase.from("crm_settings").upsert(
+      {
+        key: "meta_capi",
+        value: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) {
+      toast.error("Failed to save Meta CAPI settings", {
+        description: error.message,
+      });
+      throw new Error(error.message);
+    }
+    setMetaCapiConfig(cleaned);
+    toast.success("Meta CAPI settings saved", {
+      description: `Dataset ${cleaned.pixelId} configuration is active.`,
+    });
+  };
+
   const fetchLeadActivities = useCallback(async (leadId: string) => {
     const supabase = getSupabaseBrowserClient();
     const { data } = await supabase
@@ -1035,6 +1198,8 @@ export function useCrmRealtime() {
     webhookEvents,
     webhookAutoAssign,
     metaConfig,
+    metaCapiConfig,
+    metaCapiEvents,
     signIn,
     signOut,
     saveLead,
@@ -1048,6 +1213,7 @@ export function useCrmRealtime() {
     refreshWebhookEvents,
     toggleWebhookAutoAssign,
     saveMetaConfig,
+    saveMetaCapiConfig,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,

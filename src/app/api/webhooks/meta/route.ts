@@ -279,6 +279,7 @@ export async function POST(request: Request) {
         payload.form_id = formId || undefined;
         payload.form_name = formName || undefined;
         payload.placement = placement;
+        payload.meta_leadgen_id = leadgenId;
 
         if (formName) {
           payload.campaign = [campaignName, formName].filter(Boolean).join(" ");
