@@ -510,16 +510,20 @@ export function useCrmRealtime() {
     const prevLead = leads.find((l) => l.id === updated.id);
     const supabase = getSupabaseBrowserClient();
     const dbPayload = mapLeadToDb(updated);
+    const nowIso = new Date().toISOString();
     const { error } = await supabase
       .from("leads")
-      .update({ ...dbPayload, updated_at: new Date().toISOString() })
+      .update({ ...dbPayload, updated_at: nowIso })
       .eq("id", updated.id);
     if (error) {
       toast.error("Failed to save lead", { description: error.message });
       return false;
     }
 
-    setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    const updatedWithTimestamp: Lead = { ...updated, updatedAt: nowIso };
+    setLeads((prev) =>
+      prev.map((l) => (l.id === updated.id ? updatedWithTimestamp : l)),
+    );
 
     if (prevLead && (prevLead.name !== updated.name || prevLead.phone !== updated.phone)) {
       await supabase
@@ -640,11 +644,12 @@ export function useCrmRealtime() {
           ? { ...target.siteVisit, status: "Completed" as const }
           : target.siteVisit;
 
+    const nowIso = new Date().toISOString();
     const updated: Lead = {
       ...target,
       stage: nextStage,
-      lastContact: "Just now",
       siteVisit: nextVisit,
+      updatedAt: nowIso,
     };
 
     const supabase = getSupabaseBrowserClient();
@@ -652,9 +657,8 @@ export function useCrmRealtime() {
       .from("leads")
       .update({
         stage: nextStage,
-        last_contact: "Just now",
         site_visit: nextVisit,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq("id", leadId);
 

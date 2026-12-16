@@ -220,6 +220,7 @@ export interface Lead {
   notes: string;
   avatarColor: "neutral" | "blue" | "lime" | "pink";
   createdAt?: string;
+  updatedAt?: string;
   campaignId?: string;
   campaignName?: string;
   adsetId?: string;

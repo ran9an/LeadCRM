@@ -75,6 +75,7 @@ export interface DbLeadRow {
   notes: string;
   avatar_color: Lead["avatarColor"];
   created_at?: string;
+  updated_at?: string;
   campaign_id?: string | null;
   campaign_name?: string | null;
   adset_id?: string | null;
@@ -251,6 +252,7 @@ export function mapDbLead(row: DbLeadRow): Lead {
     notes: row.notes,
     avatarColor: row.avatar_color ?? "blue",
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
     campaignId: row.campaign_id ?? undefined,
     campaignName: row.campaign_name ?? undefined,
     adsetId: row.adset_id ?? undefined,

@@ -381,6 +381,21 @@ export function LeadDetailDrawer({
   const showDisqualifiedReason =
     draft.stage === "Not Interested" || draft.callOutcome === "Not Interested";
 
+  const latestActivityIso = activities.reduce<string>(
+    (latest, act) =>
+      act.createdAt && (!latest || act.createdAt > latest)
+        ? act.createdAt
+        : latest,
+    "",
+  );
+  const rawUpdatedAt =
+    latestActivityIso || lead.updatedAt || lead.createdAt || "";
+  const parsedUpdatedAt = rawUpdatedAt ? new Date(rawUpdatedAt) : null;
+  const lastUpdatedDisplay =
+    parsedUpdatedAt && !Number.isNaN(parsedUpdatedAt.getTime())
+      ? IST_DATE_TIME_FMT.format(parsedUpdatedAt)
+      : lead.lastContact || "Not updated";
+
   const onVisitStatusChange = (next: SiteVisitStatus) => {
     set("visitStatus", next);
     const early =
@@ -728,9 +743,9 @@ export function LeadDetailDrawer({
                         aria-hidden
                       />
                       <span>
-                        Last contact:{" "}
-                        <span className="text-body-medium text-text-primary">
-                          {lead.lastContact || "Not contacted"}
+                        Last updated:{" "}
+                        <span className="tabular-nums text-body-medium text-text-primary">
+                          {lastUpdatedDisplay}
                         </span>
                       </span>
                     </div>
