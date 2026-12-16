@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/base/toast/toast";
 import {
   DEFAULT_META_CAPI_CONFIG,
+  DEFAULT_PROJECT_ROUTING_CONFIG,
   type CrmUser,
   type FollowUpReminder,
   type Lead,
@@ -12,6 +13,7 @@ import {
   type MetaCapiConfig,
   type MetaCapiEventLog,
   type ProjectDetail,
+  type ProjectRoutingConfig,
   type SalesRep,
   type WebhookEvent,
 } from "@/data/crm-data";
@@ -61,6 +63,8 @@ export function useCrmRealtime() {
     DEFAULT_META_CAPI_CONFIG,
   );
   const [metaCapiEvents, setMetaCapiEvents] = useState<MetaCapiEventLog[]>([]);
+  const [projectRoutingConfig, setProjectRoutingConfig] =
+    useState<ProjectRoutingConfig>(DEFAULT_PROJECT_ROUTING_CONFIG);
 
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
@@ -147,6 +151,7 @@ export function useCrmRealtime() {
           { data: metaSetting },
           { data: capiSetting },
           { data: capiLogs },
+          { data: projectRoutingSetting },
         ] = await Promise.all([
           supabase
             .from("webhook_events")
@@ -173,6 +178,11 @@ export function useCrmRealtime() {
             .select("*")
             .order("created_at", { ascending: false })
             .limit(50),
+          supabase
+            .from("crm_settings")
+            .select("value")
+            .eq("key", "project_routing")
+            .maybeSingle(),
         ]);
         if (eventsData) {
           setWebhookEvents((eventsData as DbWebhookEventRow[]).map(mapDbWebhookEvent));
@@ -201,6 +211,24 @@ export function useCrmRealtime() {
           setMetaCapiEvents(
             (capiLogs as DbMetaCapiEventRow[]).map(mapDbMetaCapiEvent),
           );
+        }
+        if (
+          projectRoutingSetting?.value &&
+          typeof projectRoutingSetting.value === "object"
+        ) {
+          const rawPr = projectRoutingSetting.value as Partial<ProjectRoutingConfig>;
+          setProjectRoutingConfig({
+            fallbackMode:
+              rawPr.fallbackMode === "default_project"
+                ? "default_project"
+                : "general_enquiry",
+            fallbackProject:
+              rawPr.fallbackProject?.trim() ||
+              DEFAULT_PROJECT_ROUTING_CONFIG.fallbackProject,
+            rules: Array.isArray(rawPr.rules)
+              ? rawPr.rules
+              : DEFAULT_PROJECT_ROUTING_CONFIG.rules,
+          });
         }
       }
     } finally {
@@ -1162,6 +1190,75 @@ export function useCrmRealtime() {
     });
   };
 
+  const saveProjectRoutingConfig = async (next: ProjectRoutingConfig) => {
+    const supabase = getSupabaseBrowserClient();
+    const cleaned: ProjectRoutingConfig = {
+      fallbackMode:
+        next.fallbackMode === "default_project"
+          ? "default_project"
+          : "general_enquiry",
+      fallbackProject:
+        next.fallbackProject?.trim() ||
+        DEFAULT_PROJECT_ROUTING_CONFIG.fallbackProject,
+      rules: next.rules.map((r) => ({
+        ...r,
+        matchValue: r.matchValue.trim(),
+        project: r.project.trim(),
+        label: r.label?.trim() || undefined,
+      })),
+    };
+    const { error } = await supabase.from("crm_settings").upsert(
+      {
+        key: "project_routing",
+        value: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) {
+      toast.error("Failed to save Project Routing rules", {
+        description: error.message,
+      });
+      throw new Error(error.message);
+    }
+    setProjectRoutingConfig(cleaned);
+    toast.success("Project Routing rules saved", {
+      description: `${cleaned.rules.length} active routing rules saved.`,
+    });
+  };
+
+  const reapplyProjectRouting = async (includeRecentAttributed = false) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    const res = await fetch("/api/projects/re-route", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ includeRecentAttributed }),
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      scannedCount?: number;
+      updatedCount?: number;
+    };
+    if (!res.ok || !json.ok) {
+      toast.error("Re-evaluation failed", {
+        description: json.error ?? `HTTP ${res.status}`,
+      });
+      return;
+    }
+    if ((json.updatedCount ?? 0) > 0 && currentUserRef.current?.id) {
+      await loadWorkspaceData(currentUserRef.current.id);
+    }
+    toast.success("Project segregation applied", {
+      description: `Updated ${json.updatedCount ?? 0} of ${json.scannedCount ?? 0} scanned leads.`,
+    });
+  };
+
   const fetchLeadActivities = useCallback(async (leadId: string) => {
     const supabase = getSupabaseBrowserClient();
     const { data } = await supabase
@@ -1200,6 +1297,7 @@ export function useCrmRealtime() {
     metaConfig,
     metaCapiConfig,
     metaCapiEvents,
+    projectRoutingConfig,
     signIn,
     signOut,
     saveLead,
@@ -1214,6 +1312,8 @@ export function useCrmRealtime() {
     toggleWebhookAutoAssign,
     saveMetaConfig,
     saveMetaCapiConfig,
+    saveProjectRoutingConfig,
+    reapplyProjectRouting,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,

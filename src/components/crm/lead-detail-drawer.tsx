@@ -30,6 +30,7 @@ import { Switch } from "@/components/base/switch/switch";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
   DEFAULT_PROJECT_NAMES,
+  GENERAL_ENQUIRY_PROJECT,
   NOT_INTERESTED_REASONS,
   QUALIFICATION_CONFIG,
   SOURCE_CONFIG,
@@ -188,9 +189,9 @@ export function LeadDetailDrawer({
 
   if (!lead) return null;
 
-  const availableProjects = projectNames.includes(project)
-    ? projectNames
-    : [project, ...projectNames];
+  const availableProjects = Array.from(
+    new Set([project, ...projectNames, GENERAL_ENQUIRY_PROJECT].filter(Boolean)),
+  );
   const stageMeta = STAGE_CONFIG[stage];
   const qualMeta = QUALIFICATION_CONFIG[qualification];
 

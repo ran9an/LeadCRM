@@ -30,6 +30,8 @@ export type ProjectStatus = "Active" | "Pre-Launch" | "Sold Out";
 export interface ProjectDetail {
   id: string;
   name: string;
+  shortCode?: string;
+  routingKeywords?: string[];
   location: string;
   reraNumber: string;
   totalPlots: number;
@@ -48,10 +50,72 @@ export interface ProjectDetail {
   highlights: string;
 }
 
+export const GENERAL_ENQUIRY_PROJECT: PlotProject = "General Enquiry";
+
 export const DEFAULT_PROJECT_NAMES: PlotProject[] = [
   "Aloka Green County",
   "Bhumika Panorama Enclave Phase I",
 ];
+
+export type ProjectRoutingMatchType =
+  | "ad_id"
+  | "adset_id"
+  | "campaign_id"
+  | "form_id"
+  | "url_domain"
+  | "keyword";
+
+export interface ProjectRoutingRule {
+  id: string;
+  matchType: ProjectRoutingMatchType;
+  matchValue: string;
+  project: string;
+  plotSize?: PlotSizePref;
+  label?: string;
+}
+
+export type ProjectRoutingFallbackMode = "general_enquiry" | "default_project";
+
+export interface ProjectRoutingConfig {
+  fallbackMode: ProjectRoutingFallbackMode;
+  fallbackProject: string;
+  rules: ProjectRoutingRule[];
+}
+
+export const DEFAULT_PROJECT_ROUTING_CONFIG: ProjectRoutingConfig = {
+  fallbackMode: "general_enquiry",
+  fallbackProject: "Aloka Green County",
+  rules: [
+    {
+      id: "rule-c24-agc",
+      matchType: "campaign_id",
+      matchValue: "120249533016440543",
+      label: "C24 | Traffic | Retargetting | Oct 17",
+      project: "Aloka Green County",
+    },
+    {
+      id: "rule-c32-agc",
+      matchType: "campaign_id",
+      matchValue: "120249870111410543",
+      label: "C32 | Leads | Instant Form | Bangalore | Nov 06",
+      project: "Aloka Green County",
+    },
+    {
+      id: "rule-c33-agc",
+      matchType: "campaign_id",
+      matchValue: "120249899756820543",
+      label: "C33 | Leads | Whatsapp | Bangalore | Nov 08",
+      project: "Aloka Green County",
+    },
+    {
+      id: "rule-c41-bp1",
+      matchType: "campaign_id",
+      matchValue: "120250209910310543",
+      label: "C41 | Leads | BhumikaP1 | Whatsapp | Nov 27",
+      project: "Bhumika Panorama Enclave Phase I",
+    },
+  ],
+};
 
 export type PlotSizePref =
   | "30×40 (1200 sq.ft)"

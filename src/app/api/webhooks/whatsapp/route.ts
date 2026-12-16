@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { normalizePhoneDigits } from "@/data/crm-data";
+import { GENERAL_ENQUIRY_PROJECT, normalizePhoneDigits } from "@/data/crm-data";
 import {
   createServiceSupabase,
   enrichMetaAdById,
@@ -459,12 +459,15 @@ export async function POST(request: Request) {
               phone: senderPhone,
               ad_id: adId || undefined,
               ad_name: enriched?.adName || msg.referral?.headline,
+              ad_headline: msg.referral?.headline,
+              ad_body: msg.referral?.body,
               adset_id: enriched?.adsetId,
               adset_name: enriched?.adsetName,
               campaign_id: enriched?.campaignId,
               campaign_name: enriched?.campaignName,
               campaign: enriched?.campaignName || msg.referral?.headline,
               placement: isCtwa ? "Meta CTWA (WhatsApp)" : "Direct WhatsApp",
+              referrer: msg.referral?.source_url,
               ctwa_clid: msg.referral?.ctwa_clid || undefined,
               notes: [
                 `WhatsApp message: ${textBody}`,
@@ -574,7 +577,7 @@ export async function POST(request: Request) {
             openWaMsg.sender?.pushname ||
             "Unresolved WhatsApp Contact",
           phone: lidTarget,
-          project: "Aloka Green County",
+          project: GENERAL_ENQUIRY_PROJECT,
           status: "error",
           message: `Skipped @lid sender (${lidTarget}) because no MSISDN phone mapping exists yet.`,
         });
@@ -665,12 +668,15 @@ export async function POST(request: Request) {
       phone: senderPhone,
       ad_id: adId || payload.ad_id,
       ad_name: enriched?.adName || ctwa?.title || payload.ad_name,
+      ad_headline: ctwa?.title || payload.ad_headline,
+      ad_body: ctwa?.body || ctwa?.description || payload.ad_body,
       adset_id: enriched?.adsetId || payload.adset_id,
       adset_name: enriched?.adsetName || payload.adset_name,
       campaign_id: enriched?.campaignId || payload.campaign_id,
       campaign_name: enriched?.campaignName || payload.campaign_name,
       campaign: enriched?.campaignName || ctwa?.title || payload.campaign,
       placement,
+      referrer: ctwa?.sourceUrl || payload.referrer,
       ctwa_clid:
         ctwa?.ctwaClid ||
         (ctwa as { ctwa_clid?: string } | undefined)?.ctwa_clid ||

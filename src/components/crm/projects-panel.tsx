@@ -51,6 +51,8 @@ const STATUS_COLOR: Record<ProjectStatus, ChipColor> = {
 
 interface ProjectFormState {
   name: string;
+  shortCode: string;
+  routingKeywordsText: string;
   location: string;
   reraNumber: string;
   totalPlots: string;
@@ -72,6 +74,8 @@ interface ProjectFormState {
 
 const EMPTY_FORM: ProjectFormState = {
   name: "",
+  shortCode: "",
+  routingKeywordsText: "",
   location: "",
   reraNumber: "",
   totalPlots: "120",
@@ -94,6 +98,8 @@ const EMPTY_FORM: ProjectFormState = {
 function toFormState(project: ProjectDetail): ProjectFormState {
   return {
     name: project.name,
+    shortCode: project.shortCode ?? "",
+    routingKeywordsText: (project.routingKeywords ?? []).join(", "),
     location: project.location,
     reraNumber: project.reraNumber,
     totalPlots: String(project.totalPlots),
@@ -301,6 +307,8 @@ export function ProjectsPanel({
     const payload: ProjectDetail = {
       id: editingProject?.id ?? `PRJ-${Math.floor(105 + Math.random() * 890)}`,
       name,
+      shortCode: form.shortCode.trim().toUpperCase() || undefined,
+      routingKeywords: splitTags(form.routingKeywordsText).map((k) => k.toLowerCase()),
       location,
       reraNumber: form.reraNumber.trim() || "RERA Pending",
       totalPlots,
@@ -469,6 +477,11 @@ export function ProjectsPanel({
                           <Chip variant="bold" color={STATUS_COLOR[project.status]}>
                             {project.status}
                           </Chip>
+                          {project.shortCode && (
+                            <Chip variant="subtle" color="blue">
+                              <span dir="ltr">{project.shortCode}</span>
+                            </Chip>
+                          )}
                           <Chip variant="subtle" color="neutral">
                             {`${leadCount} ${leadCount === 1 ? "Lead" : "Leads"}`}
                           </Chip>
@@ -789,6 +802,25 @@ export function ProjectsPanel({
                 value={form.plotSizesText}
                 onChange={(v) => setForm((prev) => ({ ...prev, plotSizesText: v }))}
               />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
+                  label="Meta Campaign Short Code"
+                  placeholder="e.g., AGC, BP1, BP2"
+                  value={form.shortCode}
+                  onChange={(v) =>
+                    setForm((prev) => ({ ...prev, shortCode: v.toUpperCase() }))
+                  }
+                />
+                <Input
+                  label="Auto-Match Keywords (comma-separated)"
+                  placeholder="e.g., bhumika, panorama, bp2, 36.60L"
+                  value={form.routingKeywordsText}
+                  onChange={(v) =>
+                    setForm((prev) => ({ ...prev, routingKeywordsText: v }))
+                  }
+                />
+              </div>
 
               <Input
                 label="Nearby Locations (comma-separated)"

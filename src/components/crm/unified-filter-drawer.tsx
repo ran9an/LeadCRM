@@ -23,6 +23,7 @@ import {
 import { Select, SelectItem } from "@/components/base/select/select";
 import {
   formatLeadDateShort,
+  GENERAL_ENQUIRY_PROJECT,
   type DateBounds,
   type LeadDateField,
   type LeadDatePreset,
@@ -350,6 +351,11 @@ export function UnifiedFilterControl({
                       {proj}
                     </SelectItem>
                   ))}
+                  {!projectNames.includes(GENERAL_ENQUIRY_PROJECT) && (
+                    <SelectItem key={GENERAL_ENQUIRY_PROJECT} id={GENERAL_ENQUIRY_PROJECT}>
+                      {GENERAL_ENQUIRY_PROJECT}
+                    </SelectItem>
+                  )}
                 </Select>
               </div>
             </DrawerBody>

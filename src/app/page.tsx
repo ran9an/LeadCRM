@@ -112,6 +112,7 @@ export default function SalesRepCrmPage() {
     metaConfig,
     metaCapiConfig,
     metaCapiEvents,
+    projectRoutingConfig,
     signIn,
     signOut,
     saveLead,
@@ -126,6 +127,8 @@ export default function SalesRepCrmPage() {
     toggleWebhookAutoAssign,
     saveMetaConfig,
     saveMetaCapiConfig,
+    saveProjectRoutingConfig,
+    reapplyProjectRouting,
     fetchLeadActivities,
     uploadProjectAsset,
     addProject,
@@ -1013,12 +1016,16 @@ export default function SalesRepCrmPage() {
           <LeadSourcesPanel
             leads={leads}
             events={webhookEvents}
+            projectNames={projectNames}
             autoAssignEnabled={webhookAutoAssign}
             metaConfig={metaConfig}
             metaCapiConfig={metaCapiConfig}
             metaCapiEvents={metaCapiEvents}
+            projectRoutingConfig={projectRoutingConfig}
             onSaveMetaConfig={saveMetaConfig}
             onSaveMetaCapiConfig={saveMetaCapiConfig}
+            onSaveProjectRoutingConfig={saveProjectRoutingConfig}
+            onReapplyProjectRouting={reapplyProjectRouting}
             onToggleAutoAssign={toggleWebhookAutoAssign}
             onRefresh={refreshWebhookEvents}
           />

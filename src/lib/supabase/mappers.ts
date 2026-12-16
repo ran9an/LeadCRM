@@ -32,6 +32,8 @@ export interface DbProfileRow {
 export interface DbProjectRow {
   id: string;
   name: string;
+  short_code?: string | null;
+  routing_keywords?: string[] | null;
   location: string;
   rera_number: string;
   total_plots: number;
@@ -177,6 +179,8 @@ export function mapDbProject(row: DbProjectRow): ProjectDetail {
   return {
     id: row.id,
     name: row.name,
+    shortCode: row.short_code ?? undefined,
+    routingKeywords: row.routing_keywords ?? [],
     location: row.location,
     reraNumber: row.rera_number,
     totalPlots: row.total_plots,
@@ -216,6 +220,8 @@ export function mapProjectToDb(project: ProjectDetail): DbProjectRow {
     layout_plan_url: project.layoutPlanUrl ?? null,
     layout_plan_name: project.layoutPlanName ?? null,
     highlights: project.highlights,
+    short_code: project.shortCode?.trim() || null,
+    routing_keywords: project.routingKeywords ?? [],
   };
 }
 

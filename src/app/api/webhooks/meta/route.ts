@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { GENERAL_ENQUIRY_PROJECT } from "@/data/crm-data";
 import {
   createServiceSupabase,
   enrichMetaAdById,
@@ -159,7 +160,7 @@ export async function POST(request: Request) {
             source: "Meta Ads",
             lead_name: `Meta Leadgen ${leadgenId}`,
             phone: "",
-            project: "Aloka Green County",
+            project: GENERAL_ENQUIRY_PROJECT,
             status: "error",
             message:
               "Received Meta leadgen_id webhook, but Page Access Token is not configured in #sources.",
@@ -183,7 +184,7 @@ export async function POST(request: Request) {
             source: "Meta Ads",
             lead_name: `Meta Leadgen ${leadgenId}`,
             phone: "",
-            project: "Aloka Green County",
+            project: GENERAL_ENQUIRY_PROJECT,
             status: "error",
             message:
               graphJson.error?.message ||

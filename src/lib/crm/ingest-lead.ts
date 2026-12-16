@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
+  GENERAL_ENQUIRY_PROJECT,
   generateLeadId,
   normalizePhoneDigits,
   type LeadSource,
   type PlotSizePref,
 } from "@/data/crm-data";
+import {
+  readProjectRoutingCatalogAndConfig,
+  resolveProjectWithCatalog,
+} from "@/lib/crm/project-router";
 
 export interface IncomingLeadPayload {
   name?: string;
@@ -38,6 +43,7 @@ export interface IncomingLeadPayload {
   source?: string;
   project?: string;
   project_name?: string;
+  project_preference?: string;
   projName?: string;
   property_name?: string;
   property?: string;
@@ -72,6 +78,8 @@ export interface IncomingLeadPayload {
   adset_name?: string;
   ad_id?: string;
   ad_name?: string;
+  ad_headline?: string;
+  ad_body?: string;
   form_id?: string;
   form_name?: string;
   placement?: string;
@@ -80,6 +88,7 @@ export interface IncomingLeadPayload {
   fbc?: string;
   fbp?: string;
   event_source_url?: string;
+  referrer?: string;
   event_id?: string;
 }
 
@@ -148,16 +157,13 @@ export function normalizeSource(rawSource?: string): LeadSource {
 }
 
 export function normalizeProject(rawProject?: string, rawCampaign?: string): string {
-  const combined = `${rawProject ?? ""} ${rawCampaign ?? ""}`.trim();
-  const lower = combined.toLowerCase();
-  if (lower.includes("bhumika") || lower.includes("panorama")) {
-    return "Bhumika Panorama Enclave Phase I";
-  }
-  if (lower.includes("green") || lower.includes("county")) {
-    return "Aloka Green County";
-  }
-  const explicit = (rawProject ?? "").trim();
-  return explicit || "Aloka Green County";
+  return resolveProjectWithCatalog(
+    {
+      explicitProject: rawProject,
+      campaignName: rawCampaign,
+    },
+    [],
+  ).project;
 }
 
 export function unwrapVendorPayload(
@@ -166,12 +172,32 @@ export function unwrapVendorPayload(
   // 1. Google Ads Lead Form webhook (user_column_data)
   if (Array.isArray(raw.user_column_data)) {
     const colMap = new Map<string, string>();
+    const customAnswers: string[] = [];
+    let projectPref = "";
+    let plotSizeRaw = "";
+
     for (const item of raw.user_column_data as Array<{
       column_id?: string;
+      column_name?: string;
       string_value?: string;
     }>) {
-      if (item.column_id && item.string_value) {
-        colMap.set(item.column_id.toUpperCase(), String(item.string_value));
+      const key = (item.column_id || item.column_name || "").trim();
+      const val = (item.string_value ?? "").trim();
+      if (!key || !val) continue;
+      const upper = key.toUpperCase();
+      colMap.set(upper, val);
+
+      if (
+        !["FULL_NAME", "FIRST_NAME", "LAST_NAME", "PHONE_NUMBER", "USER_PHONE", "EMAIL", "USER_EMAIL", "CITY", "REGION"].includes(
+          upper,
+        )
+      ) {
+        if (/plot|size|dimension|sq\.?\s*ft|configuration|area/i.test(key) && !plotSizeRaw) {
+          plotSizeRaw = val;
+        } else if (/project|property|venture|enclave|county|layout|interested|looking_for|prefer|site/i.test(key) && !projectPref) {
+          projectPref = val;
+        }
+        customAnswers.push(`${item.column_name || key}: ${val}`);
       }
     }
     return {
@@ -184,16 +210,43 @@ export function unwrapVendorPayload(
       email: colMap.get("EMAIL") || colMap.get("USER_EMAIL") || "",
       city: colMap.get("CITY") || colMap.get("REGION") || "",
       source: "Google Ads",
+      project_preference: projectPref || undefined,
+      plotSize: plotSizeRaw || undefined,
+      campaign_id:
+        typeof raw.campaign_id === "string" || typeof raw.campaign_id === "number"
+          ? String(raw.campaign_id)
+          : undefined,
       campaign_name:
-        typeof raw.campaign_id === "string" ? raw.campaign_id : undefined,
+        typeof raw.campaign_name === "string" ? raw.campaign_name : undefined,
       google_key: typeof raw.google_key === "string" ? raw.google_key : undefined,
-      notes: `Google Ads Lead Form (form_id: ${String(raw.form_id ?? "unknown")})`,
+      notes: [
+        `Google Ads Lead Form (form_id: ${String(raw.form_id ?? "unknown")})`,
+        ...customAnswers,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     };
   }
 
   // 2. Meta Lead Ads raw field_data ([{ name, values: [...] }])
   if (Array.isArray(raw.field_data)) {
     const metaMap = new Map<string, string>();
+    const customAnswers: string[] = [];
+    let projectPref = "";
+    let plotSizeRaw = "";
+    const standardKeys = new Set([
+      "full_name",
+      "name",
+      "first_name",
+      "last_name",
+      "phone_number",
+      "phone",
+      "mobile",
+      "email",
+      "city",
+      "location",
+    ]);
+
     for (const field of raw.field_data as Array<{
       name?: string;
       values?: unknown[];
@@ -203,7 +256,24 @@ export function unwrapVendorPayload(
         Array.isArray(field.values) &&
         field.values[0] !== undefined
       ) {
-        metaMap.set(field.name.toLowerCase(), String(field.values[0]));
+        const key = field.name.toLowerCase().trim();
+        const val = String(field.values[0]).trim();
+        if (!val) continue;
+        metaMap.set(key, val);
+
+        if (!standardKeys.has(key)) {
+          if (/plot|size|dimension|sq\.?\s*ft|configuration|area/i.test(key) && !plotSizeRaw) {
+            plotSizeRaw = val;
+          } else if (
+            /project|property|venture|enclave|county|layout|interested|looking_for|prefer|site/i.test(
+              key,
+            ) &&
+            !projectPref
+          ) {
+            projectPref = val;
+          }
+          customAnswers.push(`${field.name.replace(/_/g, " ")}: ${val}`);
+        }
       }
     }
     return {
@@ -221,12 +291,18 @@ export function unwrapVendorPayload(
       email: metaMap.get("email") || "",
       city: metaMap.get("city") || metaMap.get("location") || "",
       source: "Meta Ads",
+      project_preference: projectPref || undefined,
+      plotSize: plotSizeRaw || undefined,
       campaign_name:
         typeof raw.campaign_name === "string" ? raw.campaign_name : undefined,
-      notes:
+      notes: [
         typeof raw.form_name === "string"
           ? `Meta Lead Form: ${raw.form_name}`
-          : undefined,
+          : "",
+        ...customAnswers,
+      ]
+        .filter(Boolean)
+        .join("\n") || undefined,
     };
   }
 
@@ -491,7 +567,7 @@ async function tryMergeExistingLead(
   const { data: existing } = await supabase
     .from("leads")
     .select(
-      "id, source, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url",
+      "id, source, project, plot_size, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url",
     )
     .eq("phone_normalized", ctx.normalizedPhone)
     .limit(1)
@@ -527,6 +603,13 @@ async function tryMergeExistingLead(
   }
   if (!existing.placement && payload.placement) {
     backfill.placement = payload.placement;
+  }
+  if (
+    (!existing.project || existing.project === GENERAL_ENQUIRY_PROJECT) &&
+    project &&
+    project !== GENERAL_ENQUIRY_PROJECT
+  ) {
+    backfill.project = project;
   }
   if (!existing.meta_leadgen_id && payload.meta_leadgen_id) {
     backfill.meta_leadgen_id = payload.meta_leadgen_id.trim();
@@ -696,16 +779,71 @@ export async function ingestNormalizedLead(
         payload.source || url.searchParams.get("source") || undefined,
       );
 
-  const project = normalizeProject(
+  const { catalog, routingConfig } =
+    await readProjectRoutingCatalogAndConfig(supabase);
+
+  const explicitProjectInput = (
     payload.project ||
-      payload.project_name ||
-      payload.projName ||
-      payload.property_name ||
-      payload.property ||
-      url.searchParams.get("project") ||
-      undefined,
-    payload.campaign_name || payload.campaign || payload.utm_campaign,
+    payload.project_name ||
+    payload.projName ||
+    payload.property_name ||
+    payload.property ||
+    url.searchParams.get("project") ||
+    ""
+  ).trim();
+
+  const resolvedPlotInput = (
+    payload.plotSize ||
+    payload.plot_size ||
+    payload.configuration ||
+    ""
+  ).trim();
+
+  const resolution = resolveProjectWithCatalog(
+    {
+      explicitProject: explicitProjectInput || undefined,
+      projectPreference: payload.project_preference,
+      plotSizeRaw: resolvedPlotInput || undefined,
+      campaignId: payload.campaign_id,
+      campaignName: payload.campaign_name || payload.campaign,
+      adsetId: payload.adset_id,
+      adsetName: payload.adset_name,
+      adId: payload.ad_id,
+      adName: payload.ad_name,
+      formId: payload.form_id,
+      formName: payload.form_name,
+      adHeadline: payload.ad_headline,
+      adBody: payload.ad_body,
+      notes: [
+        payload.notes,
+        payload.message,
+        payload.comments,
+        payload.remarks,
+        payload.query,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      city:
+        payload.city ||
+        payload.location ||
+        payload.locality ||
+        url.searchParams.get("city") ||
+        undefined,
+      utmCampaign:
+        payload.utm_campaign || url.searchParams.get("utm_campaign") || undefined,
+      utmContent:
+        payload.utm_content || url.searchParams.get("utm_content") || undefined,
+      eventSourceUrl:
+        payload.event_source_url ||
+        url.searchParams.get("event_source_url") ||
+        undefined,
+      referrer: payload.referrer,
+    },
+    catalog,
+    routingConfig,
   );
+
+  const project = resolution.project;
 
   if (!name || !phone) {
     await supabase.from("webhook_events").insert({
@@ -781,9 +919,8 @@ export async function ingestNormalizedLead(
       ""
     ).trim();
     const plotSize = (
-      payload.plotSize ||
-      payload.plot_size ||
-      payload.configuration ||
+      resolution.plotSize ||
+      resolvedPlotInput ||
       "30×40 (1200 sq.ft)"
     ).trim();
 
