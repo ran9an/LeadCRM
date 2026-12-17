@@ -348,6 +348,7 @@ export function LeadsTableCard({
                 leadingIcon={RiPhoneLine}
                 aria-label={`Log call for ${lead.name}`}
                 title="Log call / Update status"
+                className="bg-status-blue-background/20 text-status-blue-text hover:bg-status-blue-background/40"
                 onClick={() => onLogCall(lead)}
               />
               <Dropdown>

@@ -143,6 +143,11 @@ export function UnifiedFilterControl({
         variant={activeCount > 0 ? "primary" : "secondary"}
         size="small"
         leadingIcon={RiFilter3Line}
+        className={
+          activeCount === 0
+            ? "border-status-blue-text/20 bg-status-blue-background/20 text-status-blue-text hover:border-status-blue-text/35 hover:bg-status-blue-background/35"
+            : undefined
+        }
         onClick={() => setOpen(true)}
       >
         <span className="inline-flex items-center gap-1.5">

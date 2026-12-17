@@ -742,6 +742,7 @@ export default function SalesRepCrmPage() {
                 size="small"
                 leadingIcon={RiUpload2Line}
                 title="Import leads from Google Sheets or CSV"
+                className="border-status-purple-text/25 bg-status-purple-background/30 text-status-purple-text hover:border-status-purple-text/45 hover:bg-status-purple-background/50"
                 onClick={() => setImportOpen(true)}
               >
                 Import

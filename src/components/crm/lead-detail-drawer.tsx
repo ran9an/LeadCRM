@@ -31,6 +31,7 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { Switch } from "@/components/base/switch/switch";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
+  CALL_DISPOSITIONS,
   DEFAULT_PROJECT_NAMES,
   GENERAL_ENQUIRY_PROJECT,
   NOT_INTERESTED_REASONS,
@@ -48,6 +49,7 @@ import {
   type SalesRep,
   type SiteVisitStatus,
 } from "@/data/crm-data";
+import { cx } from "@/utils/cx";
 
 const STAGES: LeadStage[] = [
   "New",
@@ -59,15 +61,6 @@ const STAGES: LeadStage[] = [
   "Not Interested",
 ];
 const QUALIFICATIONS: QualificationStatus[] = ["Hot", "Warm", "Cold", "Pending"];
-const DISPOSITIONS: CallDisposition[] = [
-  "Not Called Yet",
-  "Connected - Interested",
-  "Site Visit Confirmed",
-  "Callback Requested",
-  "Ringing / No Answer",
-  "Switched Off",
-  "Not Interested",
-];
 const PLOT_SIZES: PlotSizePref[] = [
   "30×40 (1200 sq.ft)",
   "30×45 (1350 sq.ft)",
@@ -413,6 +406,48 @@ export function LeadDetailDrawer({
     }
   };
 
+  const onCallOutcomeChange = (next: CallDisposition) => {
+    set("callOutcome", next);
+    if (next === "Site Visit Confirmed") {
+      const early =
+        draft.stage === "New" ||
+        draft.stage === "Contacted" ||
+        draft.stage === "Qualified";
+      if (early) set("stage", "Visit Scheduled");
+      if (draft.visitStatus === "None") set("visitStatus", "Scheduled");
+      setAutoStageNote(
+        "Stage & Site Visit moved to Scheduled from call outcome.",
+      );
+      return;
+    }
+    if (
+      (next === "Connected - Interested" ||
+        next === "Details / Brochure Shared") &&
+      draft.stage === "New"
+    ) {
+      set("stage", "Contacted");
+      setAutoStageNote("Lead stage moved to Contacted.");
+      return;
+    }
+    if (
+      next === "Negotiation / Token Discussed" &&
+      draft.qualification === "Pending"
+    ) {
+      set("qualification", "Hot");
+      setAutoStageNote("Qualification updated to Hot.");
+      return;
+    }
+    if (next === "Invalid / Wrong Number" || next === "Broker / Non-Buyer") {
+      set("qualification", "Cold");
+      if (next === "Invalid / Wrong Number" && !draft.notInterestedOption) {
+        set("notInterestedOption", "Unreachable / Invalid Number");
+      }
+      setAutoStageNote("Qualification set to Cold.");
+      return;
+    }
+    setAutoStageNote(null);
+  };
+
   const handleSave = async (close: () => void) => {
     const problem = validateContact(draft);
     if (problem) {
@@ -593,7 +628,7 @@ export function LeadDetailDrawer({
                 href={`https://wa.me/${waTarget}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 text-status-lime-text"
+                className="flex-1 border-status-lime-text/25 bg-status-lime-background/25 text-status-lime-text hover:border-status-lime-text/45 hover:bg-status-lime-background/45"
               >
                 WhatsApp
               </ButtonLink>
@@ -605,6 +640,11 @@ export function LeadDetailDrawer({
                   setContactError(null);
                   setEditingContact((prev) => !prev);
                 }}
+                className={
+                  editingContact
+                    ? "border-status-lime-text/30 bg-status-lime-background/30 text-status-lime-text hover:border-status-lime-text/50 hover:bg-status-lime-background/50"
+                    : "bg-background-secondary-default hover:border-status-blue-text/30 hover:bg-status-blue-background/20 hover:text-status-blue-text"
+                }
               >
                 {editingContact ? "Done" : "Edit"}
               </Button>
@@ -901,17 +941,25 @@ export function LeadDetailDrawer({
                     selectedKey={draft.callOutcome}
                     onSelectionChange={(key) => {
                       if (key) {
-                        set("callOutcome", String(key) as CallDisposition);
+                        onCallOutcomeChange(String(key) as CallDisposition);
                       }
                     }}
                   >
-                    {DISPOSITIONS.map((d) => (
+                    {CALL_DISPOSITIONS.map((d) => (
                       <SelectItem key={d} id={d}>
                         {d}
                       </SelectItem>
                     ))}
                   </Select>
                 </div>
+                {autoStageNote && (
+                  <p
+                    role="status"
+                    className="text-caption-1-regular text-status-blue-text"
+                  >
+                    {autoStageNote}
+                  </p>
+                )}
               </div>
 
               {showDisqualifiedReason && (
@@ -1023,6 +1071,12 @@ export function LeadDetailDrawer({
                       variant="secondary"
                       size="xs"
                       onClick={() => set("nextFollowUp", preset)}
+                      className={cx(
+                        "border-status-blue-text/20 text-status-blue-text",
+                        draft.nextFollowUp === preset
+                          ? "border-status-blue-text/45 bg-status-blue-background/45"
+                          : "bg-status-blue-background/20 hover:border-status-blue-text/35 hover:bg-status-blue-background/35",
+                      )}
                     >
                       {preset}
                     </Button>
@@ -1154,6 +1208,11 @@ export function LeadDetailDrawer({
                         ? `Confirm deleting ${lead.name}`
                         : `Delete ${lead.name}`
                     }
+                    className={
+                      del.armed
+                        ? undefined
+                        : "text-status-rose-text hover:bg-status-rose-background/30"
+                    }
                     onClick={async () => {
                       if (!del.armed) return del.arm();
                       try {
@@ -1180,6 +1239,11 @@ export function LeadDetailDrawer({
                 <Button
                   variant="secondary"
                   size="small"
+                  className={
+                    discard.armed
+                      ? "border-status-orange-text/40 bg-status-orange-background/35 text-status-orange-text hover:border-status-orange-text/60 hover:bg-status-orange-background/55"
+                      : undefined
+                  }
                   onClick={() => {
                     if (dirty && !discard.armed) return discard.arm();
                     close();

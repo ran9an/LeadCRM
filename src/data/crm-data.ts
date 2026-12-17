@@ -135,11 +135,31 @@ export type SiteVisitStatus =
 export type CallDisposition =
   | "Not Called Yet"
   | "Connected - Interested"
+  | "Details / Brochure Shared"
   | "Site Visit Confirmed"
+  | "Negotiation / Token Discussed"
   | "Callback Requested"
   | "Ringing / No Answer"
+  | "Busy / Call Disconnected"
   | "Switched Off"
+  | "Invalid / Wrong Number"
+  | "Broker / Non-Buyer"
   | "Not Interested";
+
+export const CALL_DISPOSITIONS: CallDisposition[] = [
+  "Not Called Yet",
+  "Connected - Interested",
+  "Details / Brochure Shared",
+  "Site Visit Confirmed",
+  "Negotiation / Token Discussed",
+  "Callback Requested",
+  "Ringing / No Answer",
+  "Busy / Call Disconnected",
+  "Switched Off",
+  "Invalid / Wrong Number",
+  "Broker / Non-Buyer",
+  "Not Interested",
+];
 
 export interface SiteVisitInfo {
   status: SiteVisitStatus;
