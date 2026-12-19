@@ -69,28 +69,29 @@ export function useCrmRealtime() {
   const currentUserRef = useRef<CrmUser | null>(null);
   currentUserRef.current = currentUser;
 
+  const fetchAllLeadRows = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    const allRows: DbLeadRow[] = [];
+    const batchSize = 1000;
+    for (let from = 0; ; from += batchSize) {
+      const { data, error } = await supabase
+        .from("leads")
+        .select("*")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + batchSize - 1);
+      if (error || !data) break;
+      allRows.push(...(data as DbLeadRow[]));
+      if (data.length < batchSize) break;
+    }
+    return allRows;
+  }, []);
+
   const loadWorkspaceData = useCallback(async (userId: string) => {
     const supabase = getSupabaseBrowserClient();
     setLoadingData(true);
 
     try {
-      const fetchAllLeads = async () => {
-        const allRows: DbLeadRow[] = [];
-        const batchSize = 1000;
-        for (let from = 0; ; from += batchSize) {
-          const { data, error } = await supabase
-            .from("leads")
-            .select("*")
-            .order("updated_at", { ascending: false })
-            .order("id", { ascending: true })
-            .range(from, from + batchSize - 1);
-          if (error || !data) break;
-          allRows.push(...(data as DbLeadRow[]));
-          if (data.length < batchSize) break;
-        }
-        return allRows;
-      };
-
       const [profileRes, repsRes, projectsRes, allLeadRows, remindersRes, activitiesRes] =
         await Promise.all([
           supabase.from("profiles").select("*").eq("id", userId).single(),
@@ -101,7 +102,7 @@ export function useCrmRealtime() {
             .order("is_active", { ascending: false })
             .order("created_at", { ascending: true }),
           supabase.from("projects").select("*").order("id", { ascending: true }),
-          fetchAllLeads(),
+          fetchAllLeadRows(),
           supabase.from("reminders").select("*").order("created_at", { ascending: false }),
           supabase
             .from("lead_activities")
@@ -234,7 +235,43 @@ export function useCrmRealtime() {
     } finally {
       setLoadingData(false);
     }
-  }, []);
+  }, [fetchAllLeadRows]);
+
+  const refreshLeads = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    try {
+      const [allLeadRows, remindersRes, activitiesRes] = await Promise.all([
+        fetchAllLeadRows(),
+        supabase
+          .from("reminders")
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("lead_activities")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(200),
+      ]);
+      const mappedLeads = allLeadRows.map(mapDbLead);
+      setLeads(mappedLeads);
+      if (remindersRes.data) {
+        setReminders((remindersRes.data as DbReminderRow[]).map(mapDbReminder));
+      }
+      if (activitiesRes.data) {
+        setActivities(
+          (activitiesRes.data as DbLeadActivityRow[]).map(mapDbActivity),
+        );
+      }
+      toast.success("Leads refreshed", {
+        description: `${mappedLeads.length} leads synced cleanly.`,
+      });
+    } catch (err) {
+      toast.error("Failed to refresh leads", {
+        description:
+          err instanceof Error ? err.message : "Could not sync latest leads.",
+      });
+    }
+  }, [fetchAllLeadRows]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -1313,6 +1350,7 @@ export function useCrmRealtime() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    refreshLeads,
     toggleWebhookAutoAssign,
     saveMetaConfig,
     saveMetaCapiConfig,

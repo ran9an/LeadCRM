@@ -124,6 +124,7 @@ export default function SalesRepCrmPage() {
     createReminder,
     toggleReminder,
     refreshWebhookEvents,
+    refreshLeads,
     toggleWebhookAutoAssign,
     saveMetaConfig,
     saveMetaCapiConfig,
@@ -948,6 +949,7 @@ export default function SalesRepCrmPage() {
                     repFilter={repFilter}
                     onRepFilterChange={isAdmin ? setRepFilter : undefined}
                     onAssignRep={isAdmin ? assignRep : undefined}
+                    onRefresh={refreshLeads}
                   />
                 </div>
               </>
@@ -965,6 +967,7 @@ export default function SalesRepCrmPage() {
             repFilter={repFilter}
             onRepFilterChange={isAdmin ? setRepFilter : undefined}
             onAssignRep={isAdmin ? assignRep : undefined}
+            onRefresh={refreshLeads}
           />
         )}
 

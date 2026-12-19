@@ -7,6 +7,7 @@ import {
   RiMapPinLine,
   RiMore2Fill,
   RiPhoneLine,
+  RiRefreshLine,
   RiWhatsappLine,
 } from "@remixicon/react";
 import {
@@ -90,6 +91,7 @@ export function LeadsTableCard({
   repFilter = "All",
   onRepFilterChange,
   onAssignRep,
+  onRefresh,
   className,
 }: {
   leads: Lead[];
@@ -102,9 +104,11 @@ export function LeadsTableCard({
   repFilter?: string;
   onRepFilterChange?: (repId: string) => void;
   onAssignRep?: (leadId: string, repId: string) => void;
+  onRefresh?: () => Promise<void> | void;
   className?: string;
 }) {
   const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -469,6 +473,25 @@ export function LeadsTableCard({
             }}
             className="w-64"
           />
+          {onRefresh && (
+            <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiRefreshLine}
+              disabled={refreshing}
+              className="hover:border-status-blue-text/30 hover:bg-status-blue-background/20 hover:text-status-blue-text"
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  await onRefresh();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+            >
+              {refreshing ? "Refreshing…" : "Refresh"}
+            </Button>
+          )}
         </div>
       </div>
 
