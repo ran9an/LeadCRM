@@ -260,6 +260,11 @@ export interface Lead {
   eventSourceUrl?: string;
   clientIpAddress?: string;
   clientUserAgent?: string;
+  assignedRepName?: string;
+  repeatCount?: number;
+  lastRepeatAt?: string;
+  lastRepeatSource?: string;
+  previousSources?: string[];
 }
 
 export const NOT_INTERESTED_REASONS = [

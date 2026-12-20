@@ -753,6 +753,7 @@ export function useCrmRealtime() {
       .from("leads")
       .update({
         assigned_to: assignedTo,
+        assigned_rep_name: null,
         assigned_by: assignedBy,
         assigned_at: "Just now",
         updated_at: new Date().toISOString(),
@@ -767,7 +768,13 @@ export function useCrmRealtime() {
     setLeads((prev) =>
       prev.map((l) =>
         l.id === leadId
-          ? { ...l, assignedTo: repId, assignedBy, assignedAt: "Just now" }
+          ? {
+              ...l,
+              assignedTo: repId,
+              assignedRepName: undefined,
+              assignedBy,
+              assignedAt: "Just now",
+            }
           : l,
       ),
     );
@@ -1028,6 +1035,44 @@ export function useCrmRealtime() {
         description: `${target.name} deactivated. Their leads were moved to Unassigned.`,
       });
     }
+  };
+
+  const deleteSalesRep = async (repId: string, keepRepName: boolean) => {
+    const target = salesReps.find((r) => r.id === repId);
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("admin_delete_sales_rep", {
+      p_rep_id: repId,
+      p_keep_rep_name: keepRepName,
+    });
+    if (error) {
+      throw new Error(error.message ?? "Failed to delete sales representative.");
+    }
+
+    const result = (data ?? {}) as {
+      repName?: string;
+      keptName?: boolean;
+      affectedLeads?: number;
+    };
+    const repName = result.repName ?? target?.name ?? "Deleted Rep";
+    const affectedLeads = result.affectedLeads ?? 0;
+
+    setSalesReps((prev) => prev.filter((r) => r.id !== repId));
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.assignedTo === repId
+          ? {
+              ...l,
+              assignedTo: "unassigned",
+              assignedRepName: keepRepName ? repName : undefined,
+            }
+          : l,
+      ),
+    );
+    toast.success("Sales Rep deleted permanently", {
+      description: keepRepName
+        ? `${repName} removed from database. Kept rep name on ${affectedLeads} ${affectedLeads === 1 ? "lead" : "leads"}.`
+        : `${repName} removed from database. ${affectedLeads} ${affectedLeads === 1 ? "lead" : "leads"} moved to Unassigned.`,
+    });
   };
 
   const toggleSalesRepActive = async (repId: string, isActive: boolean) => {
@@ -1363,6 +1408,7 @@ export function useCrmRealtime() {
     deleteProject,
     addSalesRep,
     removeSalesRep,
+    deleteSalesRep,
     toggleSalesRepActive,
     updateSalesRep,
     resetSalesRepPassword,

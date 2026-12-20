@@ -138,6 +138,7 @@ export default function SalesRepCrmPage() {
     deleteProject,
     addSalesRep,
     removeSalesRep,
+    deleteSalesRep,
     toggleSalesRepActive,
     updateSalesRep,
     resetSalesRepPassword,
@@ -579,6 +580,11 @@ export default function SalesRepCrmPage() {
     if (repFilter === repId) setRepFilter("All");
   };
 
+  const handleDeleteRep = async (repId: string, keepRepName: boolean) => {
+    await deleteSalesRep(repId, keepRepName);
+    if (repFilter === repId) setRepFilter("All");
+  };
+
   const projectNames = useMemo(() => projects.map((p) => p.name), [projects]);
 
   if (!authReady) {
@@ -902,6 +908,7 @@ export default function SalesRepCrmPage() {
                     onToggleRepActive={toggleSalesRepActive}
                     onResetRepPassword={resetSalesRepPassword}
                     onRemoveRep={handleRemoveRep}
+                    onDeleteRep={handleDeleteRep}
                     onViewRepLeads={(repId) => {
                       setRepFilter(repId);
                       setActiveSection("leads");
@@ -1012,6 +1019,7 @@ export default function SalesRepCrmPage() {
             onToggleRepActive={toggleSalesRepActive}
             onResetRepPassword={resetSalesRepPassword}
             onRemoveRep={handleRemoveRep}
+            onDeleteRep={handleDeleteRep}
             onViewRepLeads={(repId) => {
               setRepFilter(repId);
               setActiveSection("leads");

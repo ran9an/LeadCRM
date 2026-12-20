@@ -8,6 +8,7 @@ import {
   RiMore2Fill,
   RiPhoneLine,
   RiRefreshLine,
+  RiRepeatLine,
   RiWhatsappLine,
 } from "@remixicon/react";
 import {
@@ -188,7 +189,28 @@ export function LeadsTableCard({
             (lead.campaignId ? `Campaign ${lead.campaignId}` : "");
           return (
             <div className="flex flex-col items-start gap-0.5">
-              <SourceChip source={lead.source} />
+              <div className="flex flex-wrap items-center gap-1">
+                <SourceChip source={lead.source} />
+                {(lead.repeatCount ?? 0) > 0 && (
+                  <Chip
+                    variant="caption"
+                    color="orange"
+                    className="gap-1 tabular-nums"
+                    title={
+                      lead.previousSources && lead.previousSources.length > 0
+                        ? `Repeat lead (${lead.repeatCount} repeat ${lead.repeatCount === 1 ? "inquiry" : "inquiries"}). Earlier sources: ${lead.previousSources.join(", ")}`
+                        : `Repeat lead (${lead.repeatCount} repeat ${lead.repeatCount === 1 ? "inquiry" : "inquiries"})`
+                    }
+                  >
+                    <RiRepeatLine className="size-3 shrink-0" aria-hidden />
+                    <span>
+                      {(lead.repeatCount ?? 0) > 1
+                        ? `Repeat ×${(lead.repeatCount ?? 0) + 1}`
+                        : "Repeat"}
+                    </span>
+                  </Chip>
+                )}
+              </div>
               {attrSubtitle && (
                 <span
                   title={[
@@ -250,13 +272,19 @@ export function LeadsTableCard({
                       size="sm"
                       selectedKey={currentRepId}
                       renderValue={() => {
-                        if (currentRepId === "unassigned") return "Unassigned";
+                        if (currentRepId === "unassigned") {
+                          return lead.assignedRepName
+                            ? `${lead.assignedRepName} (Former)`
+                            : "Unassigned";
+                        }
                         const rep = salesReps.find((r) => r.id === currentRepId);
                         return rep
                           ? rep.isActive
                             ? rep.name
                             : `${rep.name} (Inactive)`
-                          : "Unassigned";
+                          : lead.assignedRepName
+                            ? `${lead.assignedRepName} (Former)`
+                            : "Unassigned";
                       }}
                       onSelectionChange={(key) => {
                         if (key) onAssignRep(lead.id, String(key));
@@ -380,7 +408,8 @@ export function LeadsTableCard({
                     <DropdownItem
                       onSelect={() => {
                         const digits = lead.phone.replace(/\D/g, "");
-                        window.open(`https://wa.me/${digits}`, "_blank", "noopener,noreferrer");
+                        const waTarget = digits.length === 10 ? `91${digits}` : digits;
+                        window.open(`https://wa.me/${waTarget}`, "_blank", "noopener,noreferrer");
                       }}
                     >
                       <RiWhatsappLine className="size-4 text-status-lime-text" aria-hidden />
@@ -469,7 +498,7 @@ export function LeadsTableCard({
               setSearch(value);
               setPagination((prev) => ({ ...prev, pageIndex: 0 }));
             }}
-            className="w-64"
+            className="w-full sm:w-64"
           />
           {onRefresh && (
             <Button

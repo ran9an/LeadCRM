@@ -383,7 +383,13 @@ export function ProjectsPanel({
       link.click();
       return;
     }
-    window.open(url, "_blank", "noopener,noreferrer");
+    if (/^https?:\/\//i.test(url.trim())) {
+      window.open(url.trim(), "_blank", "noopener,noreferrer");
+    } else {
+      toast.error("Invalid link", {
+        description: "Only http:// or https:// links can be opened.",
+      });
+    }
   };
 
   return (
@@ -415,7 +421,7 @@ export function ProjectsPanel({
             size="small"
             value={search}
             onChange={setSearch}
-            className="w-64"
+            className="w-full sm:w-64"
           />
           {isAdmin && (
             <Button
@@ -464,9 +470,9 @@ export function ProjectsPanel({
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4"
               >
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-50 text-accent-600">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-status-blue-background/30 text-status-blue-text">
                         <RiBuilding2Line className="size-5" aria-hidden />
                       </div>
                       <div className="min-w-0">
@@ -565,13 +571,16 @@ export function ProjectsPanel({
                           size="small"
                           leadingIcon={RiMapPinLine}
                           trailingIcon={RiExternalLinkLine}
-                          onClick={() =>
-                            window.open(
-                              project.googleMapUrl,
-                              "_blank",
-                              "noopener,noreferrer",
-                            )
-                          }
+                          onClick={() => {
+                            const mapUrl = project.googleMapUrl?.trim() ?? "";
+                            if (/^https?:\/\//i.test(mapUrl)) {
+                              window.open(mapUrl, "_blank", "noopener,noreferrer");
+                            } else {
+                              toast.error("Invalid map link", {
+                                description: "Only http:// or https:// map URLs can be opened.",
+                              });
+                            }
+                          }}
                         >
                           Map
                         </Button>
@@ -623,7 +632,7 @@ export function ProjectsPanel({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5">
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5 sm:grid-cols-3">
                     <div>
                       <p className="text-caption-1-regular text-text-tertiary">
                         Available Plots
@@ -925,7 +934,7 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Brochure (URL or PDF/Image)
                     </span>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input
@@ -955,7 +964,7 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Layout Plan (URL or Image/PDF)
                     </span>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input

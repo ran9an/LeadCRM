@@ -418,15 +418,36 @@ export async function readMetaConfig(
   };
 }
 
-async function selectBalancedRep(
+/**
+ * Atomic sequential round-robin rep assignment backed by Postgres RPC
+ * `next_round_robin_rep` (locks `crm_settings.round_robin_cursor` FOR UPDATE
+ * so simultaneous webhooks never assign consecutive leads to the same rep).
+ */
+async function selectRoundRobinRep(
   supabase: SupabaseClient,
   project: string,
 ): Promise<string | null> {
+  const { data: rpcRepId, error: rpcError } = await supabase.rpc(
+    "next_round_robin_rep",
+    { p_project: project },
+  );
+
+  if (!rpcError) {
+    return typeof rpcRepId === "string" && rpcRepId.trim()
+      ? rpcRepId
+      : null;
+  }
+
+  console.warn("next_round_robin_rep RPC unavailable, using fallback:", rpcError.message);
+
+  // Fallback: deterministic alphabetical rotation persisted in crm_settings
   const { data: reps } = await supabase
     .from("profiles")
-    .select("id, assigned_projects")
+    .select("id, full_name, assigned_projects")
     .eq("role", "Sales Representative")
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .order("full_name", { ascending: true })
+    .order("id", { ascending: true });
 
   if (!reps || reps.length === 0) return null;
 
@@ -436,32 +457,32 @@ async function selectBalancedRep(
       : false,
   );
   const pool = eligible.length > 0 ? eligible : reps;
+  const poolKey = eligible.length > 0 && project.trim() ? project.trim() : "__global__";
   const poolIds = pool.map((r) => r.id as string);
 
-  const { data: activeLeads } = await supabase
-    .from("leads")
-    .select("assigned_to")
-    .in("assigned_to", poolIds)
-    .neq("stage", "Not Interested");
+  const cursor = await readSetting<{
+    lastAssignedRepId?: string | null;
+    byProject?: Record<string, string>;
+  }>(supabase, "round_robin_cursor");
 
-  const counts = new Map<string, number>(poolIds.map((id) => [id, 0]));
-  for (const row of activeLeads ?? []) {
-    const repId = row.assigned_to as string | null;
-    if (repId && counts.has(repId)) {
-      counts.set(repId, (counts.get(repId) ?? 0) + 1);
-    }
-  }
+  const byProject = cursor?.byProject ?? {};
+  const lastId = byProject[poolKey] ?? cursor?.lastAssignedRepId ?? null;
+  const lastIdx = lastId ? poolIds.indexOf(lastId) : -1;
+  const nextId = poolIds[(lastIdx + 1) % poolIds.length];
 
-  let bestId = poolIds[0];
-  let minCount = counts.get(bestId) ?? 0;
-  for (const id of poolIds) {
-    const c = counts.get(id) ?? 0;
-    if (c < minCount) {
-      minCount = c;
-      bestId = id;
-    }
-  }
-  return bestId;
+  await supabase.from("crm_settings").upsert(
+    {
+      key: "round_robin_cursor",
+      value: {
+        lastAssignedRepId: nextId,
+        byProject: { ...byProject, [poolKey]: nextId },
+      },
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+
+  return nextId;
 }
 
 export async function verifyWebhookAuth(
@@ -571,7 +592,7 @@ async function tryMergeExistingLead(
   const { data: existing } = await supabase
     .from("leads")
     .select(
-      "id, source, project, plot_size, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url, client_ip_address, client_user_agent",
+      "id, source, project, plot_size, assigned_to, assigned_rep_name, repeat_count, previous_sources, campaign_id, campaign_name, adset_id, adset_name, ad_id, ad_name, form_id, form_name, placement, meta_leadgen_id, ctwa_clid, fbc, fbp, event_source_url, client_ip_address, client_user_agent",
     )
     .eq("phone_normalized", ctx.normalizedPhone)
     .limit(1)
@@ -647,7 +668,8 @@ async function tryMergeExistingLead(
     if (payload.placement) backfill.placement = payload.placement;
   }
 
-  const hasAttributionUpgrade = Object.keys(backfill).length > 1;
+  const hasSourceChange = Boolean(existing.source && existing.source !== source);
+  const hasAttributionUpgrade = hasSourceChange || Object.keys(backfill).length > 1;
   const isWhatsAppChatDelivery =
     source === "WhatsApp" ||
     (payload.placement ?? "").includes("WhatsApp") ||
@@ -691,6 +713,26 @@ async function tryMergeExistingLead(
     }
   }
 
+  // Always update lead source to the latest repeat inquiry source while keeping
+  // the historical sources trail and preserving the previously assigned rep.
+  const prevSources = Array.isArray(existing.previous_sources)
+    ? (existing.previous_sources as string[])
+    : [];
+  const nextPrevSources =
+    existing.source && existing.source !== source && !prevSources.includes(existing.source)
+      ? [...prevSources, existing.source]
+      : prevSources;
+
+  const nextRepeatCount = Number(existing.repeat_count ?? 0) + 1;
+  backfill.source = source;
+  backfill.repeat_count = nextRepeatCount;
+  backfill.last_repeat_at = new Date().toISOString();
+  backfill.last_repeat_source = source;
+  backfill.previous_sources = nextPrevSources;
+  if (payload.placement) backfill.placement = payload.placement;
+  // Never overwrite assigned_to or assigned_rep_name on repeat leads: the lead
+  // stays with the same sales rep who already owned it.
+
   const attrTag = [
     payload.placement ? `Placement: ${payload.placement}` : "",
     payload.campaign_id ? `Campaign ID: ${payload.campaign_id}` : "",
@@ -699,11 +741,18 @@ async function tryMergeExistingLead(
     .filter(Boolean)
     .join(", ");
 
+  const sourceChangeNote = hasSourceChange
+    ? ` (source updated from ${existing.source} → ${source})`
+    : "";
+  const ownerNote = existing.assigned_to || existing.assigned_rep_name
+    ? " Kept with existing assigned rep."
+    : "";
+
   await supabase.from("lead_activities").insert({
     lead_id: existing.id,
     actor_name: source,
     action_type: "repeat_inquiry",
-    summary: `Repeat inquiry from ${source} for ${project}${attrTag ? ` (${attrTag})` : ""}${combinedNotes ? `: ${combinedNotes}` : ""}`,
+    summary: `Repeat inquiry #${nextRepeatCount} from ${source} for ${project}${sourceChangeNote}${attrTag ? ` (${attrTag})` : ""}${combinedNotes ? `: ${combinedNotes}` : ""}${ownerNote}`,
   });
   await supabase.from("leads").update(backfill).eq("id", existing.id);
 
@@ -714,16 +763,19 @@ async function tryMergeExistingLead(
     project,
     status: "deduplicated",
     lead_id: existing.id,
-    message: `Merged repeat inquiry into existing lead ${existing.id}.`,
+    message: `Merged repeat inquiry #${nextRepeatCount} into existing lead ${existing.id}${sourceChangeNote}.${ownerNote}`,
   });
 
   return {
     statusCode: 200,
     body: {
       status: "deduplicated",
+      repeatCount: nextRepeatCount,
       leadId: existing.id,
       source,
+      previousSource: hasSourceChange ? existing.source : undefined,
       project,
+      assignedTo: existing.assigned_to ?? existing.assigned_rep_name ?? null,
       adId: payload.ad_id ?? existing.ad_id ?? undefined,
       campaignId: payload.campaign_id ?? existing.campaign_id ?? undefined,
     },
@@ -917,7 +969,7 @@ export async function ingestNormalizedLead(
     }
 
     const assignedTo = shouldAutoAssign
-      ? await selectBalancedRep(supabase, project)
+      ? await selectRoundRobinRep(supabase, project)
       : null;
 
     const leadId = generateLeadId();

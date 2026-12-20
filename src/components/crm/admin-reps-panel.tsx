@@ -3,11 +3,13 @@
 import { useState } from "react";
 import {
   RiAddLine,
+  RiCheckLine,
   RiDeleteBinLine,
   RiEditLine,
   RiEyeLine,
   RiKey2Line,
   RiMailLine,
+  RiPauseCircleLine,
   RiSave3Line,
   RiShieldCheckLine,
   RiShieldUserLine,
@@ -74,6 +76,7 @@ export function AdminRepsPanel({
   onToggleRepActive,
   onResetRepPassword,
   onRemoveRep,
+  onDeleteRep,
   onViewRepLeads,
   autoAssignEnabled,
   onToggleAutoAssign,
@@ -101,6 +104,7 @@ export function AdminRepsPanel({
   onToggleRepActive: (repId: string, isActive: boolean) => Promise<unknown>;
   onResetRepPassword: (repId: string, newPassword: string) => Promise<void>;
   onRemoveRep: (repId: string) => Promise<void>;
+  onDeleteRep?: (repId: string, keepRepName: boolean) => Promise<void>;
   onViewRepLeads: (repId: string) => void;
   autoAssignEnabled?: boolean;
   onToggleAutoAssign?: (enabled: boolean) => Promise<void>;
@@ -131,6 +135,13 @@ export function AdminRepsPanel({
   const [newRepPassword, setNewRepPassword] = useState("");
   const [resettingPassword, setResettingPassword] = useState(false);
   const [confirmUnassign, setConfirmUnassign] = useState(false);
+  const [pausingRep, setPausingRep] = useState(false);
+
+  // Permanent DB delete modal state
+  const [deleteTarget, setDeleteTarget] = useState<SalesRep | null>(null);
+  const [deleteKeepName, setDeleteKeepName] = useState(true);
+  const [deletingRep, setDeletingRep] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const activeRepsCount = salesReps.filter((r) => r.isActive).length;
   const inactiveRepsCount = salesReps.filter((r) => !r.isActive).length;
@@ -176,15 +187,20 @@ export function AdminRepsPanel({
     setConfirmUnassign(false);
   };
 
-  const handleToggleActive = async (rep: SalesRep, nextActive: boolean) => {
+  const handleToggleActive = async (
+    rep: SalesRep,
+    nextActive: boolean,
+  ): Promise<boolean> => {
     setTogglingRepId(rep.id);
     try {
       await onToggleRepActive(rep.id, nextActive);
+      return true;
     } catch (err) {
       toast.error("Status update failed", {
         description:
           err instanceof Error ? err.message : "Could not change rep status.",
       });
+      return false;
     } finally {
       setTogglingRepId(null);
     }
@@ -501,20 +517,21 @@ export function AdminRepsPanel({
                       initials={rep.initials}
                     />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-body-medium text-text-primary">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="min-w-0 truncate text-body-medium text-text-primary">
                           {rep.name}
                         </p>
                         <Chip
                           variant="subtle"
                           color={rep.isActive ? "lime" : "neutral"}
+                          className="shrink-0"
                         >
                           {rep.isActive ? "Active" : "Inactive"}
                         </Chip>
                       </div>
-                      <p className="flex items-center gap-1 truncate text-caption-1-regular text-text-tertiary">
+                      <p className="flex min-w-0 items-center gap-1 text-caption-1-regular text-text-secondary">
                         <RiMailLine className="size-3.5 shrink-0" aria-hidden />
-                        <span>{rep.email}</span>
+                        <span className="min-w-0 truncate">{rep.email}</span>
                       </p>
                     </div>
                   </div>
@@ -548,7 +565,7 @@ export function AdminRepsPanel({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 rounded-xl bg-background-secondary-default p-2.5 text-center">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-background-secondary-default p-2.5 text-center sm:grid-cols-4">
                   <div>
                     <p className="text-caption-1-regular text-text-tertiary">Assigned</p>
                     <p className="text-body-medium tabular-nums text-text-primary">{repLeads.length}</p>
@@ -707,17 +724,17 @@ export function AdminRepsPanel({
                 description="Update account name, login email, project access, or issue a new password."
               />
               <ModalBody className="flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <Avatar
                       size="md"
                       src={editingRep.avatarUrl}
                       color={editingRep.avatarColor}
                       initials={editingRep.initials}
                     />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-body-medium text-text-primary">Account Status</p>
-                      <p className="text-caption-1-regular text-text-tertiary">
+                      <p className="text-caption-1-regular text-text-secondary">
                         {editingRep.isActive
                           ? "Can sign in and receive leads"
                           : "Paused — login blocked"}
@@ -725,14 +742,16 @@ export function AdminRepsPanel({
                     </div>
                   </div>
                   <Switch
-                    aria-label={`Toggle status for ${editingRep.name}`}
+                    className="shrink-0"
                     isSelected={editingRep.isActive}
                     isDisabled={togglingRepId === editingRep.id}
                     onChange={async (selected) => {
-                      await handleToggleActive(editingRep, selected);
-                      setEditingRep((prev) =>
-                        prev ? { ...prev, isActive: selected } : null,
-                      );
+                      const ok = await handleToggleActive(editingRep, selected);
+                      if (ok) {
+                        setEditingRep((prev) =>
+                          prev ? { ...prev, isActive: selected } : null,
+                        );
+                      }
                     }}
                   >
                     {editingRep.isActive ? "Active" : "Inactive"}
@@ -774,13 +793,14 @@ export function AdminRepsPanel({
                           aria-pressed={active}
                           onClick={() => toggleEditProject(proj)}
                           className={cx(
-                            "cursor-pointer rounded-full border px-3 py-1 text-caption-1-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                            "inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-caption-1-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                             active
-                              ? "border-accent-500 bg-accent-50 text-accent-700"
+                              ? "border-status-blue-text/45 bg-status-blue-background/30 text-status-blue-text"
                               : "border-border-button-default bg-background-primary-default text-text-secondary hover:bg-background-primary-hover",
                           )}
                         >
-                          {proj}
+                          {active && <RiCheckLine className="size-3.5 shrink-0" aria-hidden />}
+                          <span>{proj}</span>
                         </button>
                       );
                     })}
@@ -833,20 +853,21 @@ export function AdminRepsPanel({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
-                  <div className="min-w-0">
+                <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
                     <p className="text-caption-1-semibold text-text-primary">
                       Deactivate &amp; Unassign All Leads
                     </p>
-                    <p className="text-caption-1-regular text-text-tertiary">
+                    <p className="text-caption-1-regular text-text-secondary">
                       Moves all leads owned by {editingRep.name} to Unassigned and pauses access.
                     </p>
                   </div>
                   {confirmUnassign ? (
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
                       <Button
                         variant="secondary"
                         size="small"
+                        disabled={pausingRep}
                         onClick={() => setConfirmUnassign(false)}
                       >
                         Cancel
@@ -854,20 +875,34 @@ export function AdminRepsPanel({
                       <Button
                         variant="danger"
                         size="small"
-                        leadingIcon={RiDeleteBinLine}
+                        leadingIcon={RiPauseCircleLine}
+                        disabled={pausingRep}
                         onClick={async () => {
-                          await onRemoveRep(editingRep.id);
-                          setEditingRep(null);
+                          setPausingRep(true);
+                          setEditError(null);
+                          try {
+                            await onRemoveRep(editingRep.id);
+                            setEditingRep(null);
+                          } catch (err) {
+                            setEditError(
+                              err instanceof Error
+                                ? err.message
+                                : "Could not pause rep.",
+                            );
+                          } finally {
+                            setPausingRep(false);
+                          }
                         }}
                       >
-                        Confirm
+                        {pausingRep ? "Pausing…" : "Confirm"}
                       </Button>
                     </div>
                   ) : (
                     <Button
                       variant="secondary"
                       size="small"
-                      leadingIcon={RiDeleteBinLine}
+                      leadingIcon={RiPauseCircleLine}
+                      className="self-start sm:self-center"
                       onClick={() => setConfirmUnassign(true)}
                     >
                       Pause
@@ -875,8 +910,34 @@ export function AdminRepsPanel({
                   )}
                 </div>
 
+                {onDeleteRep && (
+                  <div className="flex flex-col gap-3 rounded-2xl border border-status-rose-text/25 bg-status-rose-background/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-caption-1-semibold text-status-rose-text">
+                        Delete Sales Rep Permanently
+                      </p>
+                      <p className="text-caption-1-regular text-text-secondary">
+                        Removes {editingRep.name}&apos;s login and profile from the database. You&apos;ll choose whether to keep their name on existing leads.
+                      </p>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="small"
+                      leadingIcon={RiDeleteBinLine}
+                      className="self-start sm:self-center"
+                      onClick={() => {
+                        setDeleteTarget(editingRep);
+                        setDeleteKeepName(true);
+                        setDeleteError(null);
+                      }}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                )}
+
                 {editError && (
-                  <p className="text-caption-1-medium text-text-error-primary">
+                  <p role="alert" className="text-caption-1-medium text-text-error-primary">
                     {editError}
                   </p>
                 )}
@@ -889,6 +950,178 @@ export function AdminRepsPanel({
             </>
           )
         }
+      </Modal>
+
+      {/* Permanent Delete Sales Rep Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        role="alertdialog"
+        isDismissable={false}
+        isKeyboardDismissDisabled={deletingRep}
+        onOpenChange={(open) => {
+          if (!open && !deletingRep) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+        size="md"
+      >
+        {({ close }) => {
+          if (!deleteTarget) return null;
+          const ownedLeadsCount = leads.filter(
+            (l) => l.assignedTo === deleteTarget.id,
+          ).length;
+
+          const confirmPermanentDelete = async () => {
+            if (!onDeleteRep) return;
+            setDeletingRep(true);
+            setDeleteError(null);
+            try {
+              await onDeleteRep(deleteTarget.id, deleteKeepName);
+              setDeleteTarget(null);
+              setEditingRep(null);
+              close();
+            } catch (err) {
+              setDeleteError(
+                err instanceof Error
+                  ? err.message
+                  : "Failed to delete sales representative.",
+              );
+            } finally {
+              setDeletingRep(false);
+            }
+          };
+
+          return (
+            <>
+              <ModalHeader
+                title={`Delete ${deleteTarget.name} from Database?`}
+                description={`This permanently removes ${deleteTarget.name} (${deleteTarget.email}) and revokes CRM login access. ${ownedLeadsCount} ${ownedLeadsCount === 1 ? "lead is" : "leads are"} currently assigned.`}
+              />
+              <ModalBody className="flex flex-col gap-3">
+                <p
+                  id="delete-rep-leads-choice-label"
+                  className="text-caption-1-semibold text-text-secondary"
+                >
+                  What should happen to their {ownedLeadsCount}{" "}
+                  {ownedLeadsCount === 1 ? "lead" : "leads"}?
+                </p>
+
+                <div
+                  role="radiogroup"
+                  aria-labelledby="delete-rep-leads-choice-label"
+                  className="flex flex-col gap-2.5"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={deleteKeepName}
+                    onClick={() => setDeleteKeepName(true)}
+                    className={cx(
+                      "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                      deleteKeepName
+                        ? "border-status-blue-text/45 bg-status-blue-background/30"
+                        : "border-separator-border bg-background-primary-default hover:bg-background-primary-hover",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2",
+                        deleteKeepName
+                          ? "border-status-blue-text"
+                          : "border-border-button-hover",
+                      )}
+                    >
+                      {deleteKeepName && (
+                        <span className="size-2 rounded-full bg-status-blue-text" />
+                      )}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-body-medium text-text-primary">
+                          Keep assigned rep name on leads
+                        </span>
+                        <Chip variant="caption" color="lime" className="shrink-0">
+                          Recommended
+                        </Chip>
+                      </span>
+                      <span className="text-caption-1-regular text-text-secondary">
+                        Existing leads keep showing &ldquo;{deleteTarget.name} (Former)&rdquo; for historical tracking while the rep account is deleted.
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!deleteKeepName}
+                    onClick={() => setDeleteKeepName(false)}
+                    className={cx(
+                      "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+                      !deleteKeepName
+                        ? "border-status-orange-text/55 bg-status-orange-background/30"
+                        : "border-separator-border bg-background-primary-default hover:bg-background-primary-hover",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2",
+                        !deleteKeepName
+                          ? "border-status-orange-text"
+                          : "border-border-button-hover",
+                      )}
+                    >
+                      {!deleteKeepName && (
+                        <span className="size-2 rounded-full bg-status-orange-text" />
+                      )}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="text-body-medium text-text-primary">
+                        Remove name &amp; mark leads Unassigned
+                      </span>
+                      <span className="text-caption-1-regular text-text-secondary">
+                        Clears {deleteTarget.name}&apos;s name from all {ownedLeadsCount}{" "}
+                        {ownedLeadsCount === 1 ? "lead" : "leads"} and places them in the Unassigned queue.
+                      </span>
+                    </span>
+                  </button>
+                </div>
+
+                {deleteError && (
+                  <p
+                    role="alert"
+                    className="text-caption-1-medium text-text-error-primary"
+                  >
+                    {deleteError}
+                  </p>
+                )}
+              </ModalBody>
+              <ModalFooter>
+                <Button
+                  variant="secondary"
+                  autoFocus
+                  disabled={deletingRep}
+                  onClick={() => {
+                    setDeleteTarget(null);
+                    close();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  leadingIcon={RiDeleteBinLine}
+                  disabled={deletingRep}
+                  onClick={confirmPermanentDelete}
+                >
+                  {deletingRep ? "Deleting…" : "Delete Permanently"}
+                </Button>
+              </ModalFooter>
+            </>
+          );
+        }}
       </Modal>
     </section>
   );

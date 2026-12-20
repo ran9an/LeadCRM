@@ -3,6 +3,7 @@
 import { useState, type ComponentType } from "react";
 import {
   RiCloseLine,
+  RiHistoryLine,
   RiLogoutBoxRLine,
   RiSettings3Line,
   RiSideBarFill,
@@ -10,11 +11,31 @@ import {
 import type { DashboardNavItem } from "@/components/application/dashboard/dashboard-sidebar";
 import { ThemeToggle } from "@/components/application/theme/theme-toggle";
 import { Avatar } from "@/components/base/avatar/avatar";
+import { Chip } from "@/components/base/badges/chip";
 import { Counter } from "@/components/base/badges/counter";
 import { Button } from "@/components/base/buttons/button";
+import { Divider } from "@/components/base/divider/divider";
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+} from "@/components/base/modal/modal";
 import { AlokaBrandLogo } from "@/components/crm/aloka-brand-logo";
+import { ScrollFade, useScrollFade } from "@/components/foundations/scroll-fade/scroll-fade";
 import type { CrmUser } from "@/data/crm-data";
+import {
+  CRM_CHANGELOG,
+  CRM_RELEASE_DATE,
+  CRM_VERSION,
+} from "@/data/crm-version";
 import { cx } from "@/utils/cx";
+
+const CHANGE_BADGE_META = {
+  new: { label: "New", color: "lime" as const },
+  fixed: { label: "Fixed", color: "orange" as const },
+  improved: { label: "Improved", color: "blue" as const },
+};
 
 type IconComponent = ComponentType<{
   className?: string;
@@ -103,6 +124,8 @@ export function SalesRepSidebar({
   className?: string;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const navFade = useScrollFade();
   const isAdmin = rep.role === "Admin";
 
   return (
@@ -114,11 +137,11 @@ export function SalesRepSidebar({
         className,
       )}
     >
-      {/* Top workspace header (Sales Rep scoped — no Admin/Manage controls) */}
-      <div className="flex flex-col gap-4">
+      {/* Top workspace header + scrollable nav (keeps header & footer pinned) */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div
           className={cx(
-            "flex items-center",
+            "flex shrink-0 items-center",
             collapsed ? "flex-col gap-2" : "justify-between gap-2",
           )}
         >
@@ -163,23 +186,29 @@ export function SalesRepSidebar({
           )}
         </div>
 
-        <nav className="flex w-full flex-col gap-1">
-          {items.map((item) => (
-            <SalesNavRow
-              key={item.key}
-              icon={item.icon}
-              label={item.label}
-              badge={item.badge}
-              isSelected={selected === item.key}
-              collapsed={collapsed && !mobile}
-              href={item.href}
-              onSelect={() => {
-                onSelectSection?.(item.key);
-                if (mobile) onClose?.();
-              }}
-            />
-          ))}
-        </nav>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <nav
+            onScroll={navFade.onScroll}
+            className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pb-2"
+          >
+            {items.map((item) => (
+              <SalesNavRow
+                key={item.key}
+                icon={item.icon}
+                label={item.label}
+                badge={item.badge}
+                isSelected={selected === item.key}
+                collapsed={collapsed && !mobile}
+                href={item.href}
+                onSelect={() => {
+                  onSelectSection?.(item.key);
+                  if (mobile) onClose?.();
+                }}
+              />
+            ))}
+          </nav>
+          <ScrollFade progress={navFade.progress} />
+        </div>
       </div>
 
       {/* Footer: Theme + Signed-in Rep Card + Sign Out */}
@@ -261,7 +290,110 @@ export function SalesRepSidebar({
             </Button>
           )}
         </div>
+
+        {/* CRM Version & Changelog trigger */}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setChangelogOpen(true)}
+          aria-label={`Aloka CRM ${CRM_VERSION} — View updates (${CRM_RELEASE_DATE})`}
+          title={`Aloka CRM ${CRM_VERSION} (${CRM_RELEASE_DATE}) — View release notes`}
+          className={cx(
+            "flex min-h-8 w-full cursor-pointer items-center rounded-xl border border-transparent px-2 py-1 text-caption-1-regular text-text-secondary transition-colors hover:border-separator-border hover:bg-background-primary-default hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+            collapsed && !mobile ? "justify-center px-1" : "justify-between gap-2",
+          )}
+        >
+          {collapsed && !mobile ? (
+            <span className="tabular-nums text-caption-1-medium text-text-secondary">
+              {CRM_VERSION.replace(/\.\d+$/, "")}
+            </span>
+          ) : (
+            <>
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <RiHistoryLine className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">Aloka CRM</span>
+                <span className="shrink-0 tabular-nums text-caption-1-medium text-text-primary">
+                  {CRM_VERSION}
+                </span>
+              </span>
+              <span className="shrink-0 text-caption-1-medium text-status-blue-text">
+                Updates
+              </span>
+            </>
+          )}
+        </button>
       </div>
+
+      <Modal
+        isOpen={changelogOpen}
+        onOpenChange={setChangelogOpen}
+        size="lg"
+      >
+        {({ close }) => (
+          <>
+            <ModalHeader
+              title={`Aloka CRM Updates · ${CRM_VERSION}`}
+              description={`Latest release: ${CRM_RELEASE_DATE}. Track new features, bug fixes, and workflow upgrades.`}
+            />
+            <ModalBody>
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Release notes history"
+                className="flex flex-col gap-4 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              >
+                {CRM_CHANGELOG.map((entry, idx) => (
+                  <div key={entry.version} className="flex flex-col gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <Chip
+                          variant="bold"
+                          color={idx === 0 ? "blue" : "neutral"}
+                          className="shrink-0 tabular-nums"
+                        >
+                          {entry.version}
+                        </Chip>
+                        <h3 className="text-body-medium text-text-primary">
+                          {entry.title}
+                        </h3>
+                      </div>
+                      <span className="shrink-0 text-caption-1-regular text-text-secondary tabular-nums">
+                        {entry.date}
+                      </span>
+                    </div>
+                    <ul className="flex flex-col gap-2">
+                      {entry.highlights.map((item, hIdx) => {
+                        const meta = CHANGE_BADGE_META[item.type];
+                        return (
+                          <li
+                            key={`${entry.version}-${hIdx}`}
+                            className="flex items-start gap-2 text-body-regular text-text-secondary"
+                          >
+                            <Chip
+                              variant="caption"
+                              color={meta.color}
+                              className="mt-0.5 shrink-0"
+                            >
+                              {meta.label}
+                            </Chip>
+                            <span>{item.text}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {idx < CRM_CHANGELOG.length - 1 && <Divider className="mt-1" />}
+                  </div>
+                ))}
+              </div>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="secondary" onClick={close}>
+                Close
+              </Button>
+            </ModalFooter>
+          </>
+        )}
+      </Modal>
     </aside>
   );
 }

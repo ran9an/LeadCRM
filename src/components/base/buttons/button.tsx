@@ -79,7 +79,7 @@ const styles = sortCx({
     "inline-flex items-center justify-center gap-0.5 whitespace-nowrap overflow-hidden",
     "font-sans select-none cursor-pointer",
     "button-press-motion",
-    "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
+    "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background-full focus-visible:ring-border-focus-ring",
     "disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
   ].join(" "),
 
@@ -109,9 +109,9 @@ const styles = sortCx({
   },
 
   label: {
-    medium: "inline-flex items-center justify-center px-1 shrink-0",    // px=4
-    small:  "inline-flex items-center justify-center px-0.5 shrink-0",  // px=2
-    xs:     "inline-flex items-center justify-center px-0.5 shrink-0",  // px=2
+    medium: "inline-flex items-center justify-center px-1",    // px=4
+    small:  "inline-flex items-center justify-center px-0.5",  // px=2
+    xs:     "inline-flex items-center justify-center px-0.5",  // px=2
   },
 
   variant: {
@@ -154,12 +154,21 @@ export function Button({
   ref,
   ...props
 }: ButtonProps) {
+  const allowShrink = /\bflex-1\b|\bshrink\b/.test(className ?? "");
+  const hasLabel =
+    !iconOnly &&
+    children !== undefined &&
+    children !== null &&
+    children !== false &&
+    children !== "";
+
   return (
     <button
       ref={ref}
       type={type}
       className={cx(
         styles.base,
+        !allowShrink && "shrink-0",
         styles.size[size],
         styles.variant[variant],
         iconOnly && styles.iconOnlySize[size],
@@ -168,9 +177,7 @@ export function Button({
       {...props}
     >
       {Leading ? <Leading className={cx(styles.icon[size], directionalIconClass(Leading))} aria-hidden /> : null}
-      {!iconOnly && children !== undefined && children !== null && (
-        <span className={styles.label[size]}>{children}</span>
-      )}
+      {hasLabel && <span className={styles.label[size]}>{children}</span>}
       {!iconOnly && Trailing ? (
         <Trailing className={cx(styles.icon[size], directionalIconClass(Trailing))} aria-hidden />
       ) : null}
@@ -190,11 +197,20 @@ export function ButtonLink({
   ref,
   ...props
 }: ButtonLinkProps) {
+  const allowShrink = /\bflex-1\b|\bshrink\b/.test(className ?? "");
+  const hasLabel =
+    !iconOnly &&
+    children !== undefined &&
+    children !== null &&
+    children !== false &&
+    children !== "";
+
   return (
     <a
       ref={ref}
       className={cx(
         styles.base,
+        !allowShrink && "shrink-0",
         styles.size[size],
         styles.variant[variant],
         iconOnly && styles.iconOnlySize[size],
@@ -203,9 +219,7 @@ export function ButtonLink({
       {...props}
     >
       {Leading ? <Leading className={cx(styles.icon[size], directionalIconClass(Leading))} aria-hidden /> : null}
-      {!iconOnly && children !== undefined && children !== null && (
-        <span className={styles.label[size]}>{children}</span>
-      )}
+      {hasLabel && <span className={styles.label[size]}>{children}</span>}
       {!iconOnly && Trailing ? (
         <Trailing className={cx(styles.icon[size], directionalIconClass(Trailing))} aria-hidden />
       ) : null}

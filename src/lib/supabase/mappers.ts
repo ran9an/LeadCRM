@@ -93,6 +93,11 @@ export interface DbLeadRow {
   event_source_url?: string | null;
   client_ip_address?: string | null;
   client_user_agent?: string | null;
+  assigned_rep_name?: string | null;
+  repeat_count?: number | null;
+  last_repeat_at?: string | null;
+  last_repeat_source?: string | null;
+  previous_sources?: string[] | null;
 }
 
 export interface DbMetaCapiEventRow {
@@ -270,6 +275,11 @@ export function mapDbLead(row: DbLeadRow): Lead {
     eventSourceUrl: row.event_source_url ?? undefined,
     clientIpAddress: row.client_ip_address ?? undefined,
     clientUserAgent: row.client_user_agent ?? undefined,
+    assignedRepName: row.assigned_rep_name ?? undefined,
+    repeatCount: row.repeat_count ?? 0,
+    lastRepeatAt: row.last_repeat_at ?? undefined,
+    lastRepeatSource: row.last_repeat_source ?? undefined,
+    previousSources: row.previous_sources ?? [],
   };
 }
 
@@ -316,6 +326,11 @@ export function mapLeadToDb(lead: Lead): DbLeadRow {
     event_source_url: lead.eventSourceUrl ?? null,
     client_ip_address: lead.clientIpAddress ?? null,
     client_user_agent: lead.clientUserAgent ?? null,
+    assigned_rep_name: lead.assignedRepName ?? null,
+    repeat_count: lead.repeatCount ?? 0,
+    last_repeat_at: lead.lastRepeatAt ?? null,
+    last_repeat_source: lead.lastRepeatSource ?? null,
+    previous_sources: lead.previousSources ?? [],
   };
 }
 

@@ -12,6 +12,7 @@ import {
   RiMailLine,
   RiMapPinLine,
   RiPhoneLine,
+  RiRepeatLine,
   RiSmartphoneLine,
   RiUserReceived2Line,
   RiWhatsappLine,
@@ -119,6 +120,13 @@ const IST_DATE_TIME_FMT = new Intl.DateTimeFormat("en-IN", {
   timeStyle: "short",
   timeZone: "Asia/Kolkata",
 });
+
+function formatIstDateTime(raw?: string | null): string {
+  if (!raw) return "";
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return IST_DATE_TIME_FMT.format(parsed);
+}
 
 /** Requires a second click within `ms` to confirm (Delete / Discard). */
 function useArmed(ms = 4000) {
@@ -496,6 +504,8 @@ export function LeadDetailDrawer({
         project: draft.project,
         plotSize: draft.plotSize,
         assignedTo: targetRep,
+        assignedRepName:
+          targetRep !== lead.assignedTo ? undefined : lead.assignedRepName,
         nextFollowUp: trimmedFollowUp,
         followUpUrgency: closed
           ? "None"
@@ -606,6 +616,25 @@ export function LeadDetailDrawer({
                     {qualMeta.label}
                   </Chip>
                   <SourceChip source={lead.source} />
+                  {(lead.repeatCount ?? 0) > 0 && (
+                    <Chip
+                      variant="bold"
+                      color="orange"
+                      className="gap-1 tabular-nums"
+                      title={`This lead enquired again (${lead.repeatCount} repeat ${lead.repeatCount === 1 ? "inquiry" : "inquiries"})`}
+                    >
+                      <RiRepeatLine className="size-3.5 shrink-0" aria-hidden />
+                      <span aria-hidden="true">
+                        {(lead.repeatCount ?? 0) > 1
+                          ? `Repeat ×${(lead.repeatCount ?? 0) + 1}`
+                          : "Repeat"}
+                      </span>
+                      <span className="sr-only">
+                        Repeat lead ({lead.repeatCount} repeat{" "}
+                        {lead.repeatCount === 1 ? "inquiry" : "inquiries"})
+                      </span>
+                    </Chip>
+                  )}
                   {contactDirty && !editingContact && (
                     <Chip variant="subtle" color="orange">
                       Contact Edited
@@ -854,12 +883,31 @@ export function LeadDetailDrawer({
                     <Select
                       label="Assigned Sales Rep"
                       selectedKey={draft.assignedTo || "unassigned"}
+                      renderValue={() => {
+                        if (!draft.assignedTo || draft.assignedTo === "unassigned") {
+                          return lead.assignedRepName
+                            ? `${lead.assignedRepName} (Former)`
+                            : "Unassigned";
+                        }
+                        const rep = salesReps.find(
+                          (r) => r.id === draft.assignedTo,
+                        );
+                        return rep
+                          ? rep.isActive
+                            ? rep.name
+                            : `${rep.name} (Inactive)`
+                          : lead.assignedRepName
+                            ? `${lead.assignedRepName} (Former)`
+                            : "Unassigned";
+                      }}
                       onSelectionChange={(key) => {
                         if (key) set("assignedTo", String(key));
                       }}
                     >
                       <SelectItem key="unassigned" id="unassigned">
-                        Unassigned
+                        {lead.assignedRepName
+                          ? `${lead.assignedRepName} (Former)`
+                          : "Unassigned"}
                       </SelectItem>
                       {salesReps.map((rep) => (
                         <SelectItem key={rep.id} id={rep.id}>
@@ -1016,10 +1064,7 @@ export function LeadDetailDrawer({
               </Select>
 
               {autoStageNote && (
-                <p
-                  role="status"
-                  className="text-caption-1-regular text-status-blue-text"
-                >
+                <p className="text-caption-1-regular text-status-blue-text">
                   {autoStageNote}
                 </p>
               )}
@@ -1173,12 +1218,12 @@ export function LeadDetailDrawer({
                       key={act.id}
                       className="rounded-xl border border-separator-border bg-background-secondary-default px-3 py-2 text-caption-1-regular"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-caption-1-semibold text-text-primary">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-caption-1-semibold text-text-primary">
                           {act.actorName || "System"}
                         </span>
-                        <span className="tabular-nums text-text-tertiary">
-                          {IST_DATE_TIME_FMT.format(new Date(act.createdAt))}
+                        <span className="shrink-0 tabular-nums text-text-secondary">
+                          {formatIstDateTime(act.createdAt) || "—"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-text-secondary">
@@ -1200,18 +1245,13 @@ export function LeadDetailDrawer({
                 {saveError}
               </p>
             )}
-            <div className="flex w-full items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 {onDelete && (
                   <Button
                     variant={del.armed ? "danger" : "ghost"}
                     size="small"
                     leadingIcon={RiDeleteBinLine}
-                    aria-label={
-                      del.armed
-                        ? `Confirm deleting ${lead.name}`
-                        : `Delete ${lead.name}`
-                    }
                     className={
                       del.armed
                         ? undefined
@@ -1234,12 +1274,12 @@ export function LeadDetailDrawer({
                   </Button>
                 )}
                 {dirty && (
-                  <span className="text-caption-1-regular text-text-tertiary">
+                  <span className="text-caption-1-regular text-text-secondary">
                     Unsaved changes
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   size="small"

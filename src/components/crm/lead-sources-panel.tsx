@@ -1242,7 +1242,7 @@ export function LeadSourcesPanel({
               <Divider />
 
               <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-caption-1-semibold text-text-secondary">
                     Recent Meta CAPI Delivery Log ({metaCapiEvents.length})
                   </h4>
@@ -1280,9 +1280,9 @@ export function LeadSourcesPanel({
                             </code>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-text-tertiary">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 text-text-tertiary">
                           {ev.errorMessage && (
-                            <span className="max-w-xs truncate text-text-error-primary">
+                            <span className="max-w-full truncate text-text-error-primary sm:max-w-xs">
                               {ev.errorMessage}
                             </span>
                           )}
@@ -1477,7 +1477,7 @@ export function LeadSourcesPanel({
                 </div>
 
                 <div className="flex flex-wrap items-end justify-between gap-2">
-                  <div className="min-w-60 flex-1">
+                  <div className="w-full min-w-0 flex-1 sm:min-w-60">
                     <Input
                       label="Label (optional)"
                       placeholder="e.g., C45 | BP2 | Leads | Bangalore"
@@ -1585,8 +1585,8 @@ export function LeadSourcesPanel({
 
       {/* 3. Recent Ingestion Event Log */}
       <section className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <h2 className="text-title-3-semibold text-text-primary">
               Recent Webhook Ingestion Log
             </h2>
@@ -1631,9 +1631,9 @@ export function LeadSourcesPanel({
                     {evt.project}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-caption-1-regular text-text-tertiary">
-                  <span className="max-w-xs truncate">{evt.message}</span>
-                  <span className="tabular-nums">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption-1-regular text-text-tertiary">
+                  <span className="max-w-full truncate sm:max-w-xs">{evt.message}</span>
+                  <span className="shrink-0 tabular-nums">
                     {new Date(evt.createdAt).toLocaleString()}
                   </span>
                 </div>
