@@ -768,7 +768,8 @@ export default function SalesRepCrmPage() {
           </div>
         </header>
 
-        {/* Page Context Title Strip */}
+        {/* Page Context Title Strip (Sales Reps renders its own V2 header row with Add rep) */}
+        {activeSection !== "reps" && (
         <div className="flex flex-wrap items-end justify-between gap-2 px-1">
           <div className="flex flex-col gap-0.5">
             <h1 className="text-title-2-semibold text-balance text-text-primary">
@@ -868,6 +869,7 @@ export default function SalesRepCrmPage() {
               </div>
             )}
         </div>
+        )}
 
         {/* Initial Workspace Data Skeleton */}
         {loadingData && visibleLeads.length === 0 ? (

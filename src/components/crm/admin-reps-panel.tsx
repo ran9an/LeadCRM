@@ -1,17 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   RiAddLine,
   RiCheckLine,
   RiDeleteBinLine,
-  RiEditLine,
   RiEyeLine,
   RiKey2Line,
-  RiMailLine,
   RiPauseCircleLine,
   RiSave3Line,
-  RiShieldCheckLine,
   RiShieldUserLine,
   RiUserAddLine,
 } from "@remixicon/react";
@@ -48,6 +45,23 @@ import {
   type SalesRep,
 } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
+import { RepDetailSheet } from "./rep-detail-sheet";
+import {
+  RepsDesktopTable,
+  RepsMobileList,
+  type RepStatusFilter,
+} from "./reps-v2-directory";
+import {
+  computeInitials,
+  computeRepsSummary,
+  type ComputedRepRow,
+} from "./reps-v2-helpers";
+import {
+  AutoAssignMobileCard,
+  RepsMobileSummary,
+  RepsRightRail,
+  RepsStatStrip,
+} from "./reps-v2-widgets";
 
 const AVATAR_COLORS: ("blue" | "lime" | "pink" | "neutral")[] = [
   "blue",
@@ -55,16 +69,6 @@ const AVATAR_COLORS: ("blue" | "lime" | "pink" | "neutral")[] = [
   "pink",
   "neutral",
 ];
-
-function computeInitials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
-  }
-  return (parts[0]?.slice(0, 2) ?? "SR").toUpperCase();
-}
-
-type StatusFilter = "all" | "active" | "inactive";
 
 export function AdminRepsPanel({
   salesReps,
@@ -110,9 +114,14 @@ export function AdminRepsPanel({
   onToggleAutoAssign?: (enabled: boolean) => Promise<void>;
   compact?: boolean;
 }) {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<RepStatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [togglingRepId, setTogglingRepId] = useState<string | null>(null);
   const [togglingRouting, setTogglingRouting] = useState(false);
+
+  // Mobile detail sheet state + focus return ref
+  const [selectedSheetRepId, setSelectedSheetRepId] = useState<string | null>(null);
+  const sheetTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Add Rep modal state
   const [addOpen, setAddOpen] = useState(false);
@@ -143,33 +152,45 @@ export function AdminRepsPanel({
   const [deletingRep, setDeletingRep] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const activeRepsCount = salesReps.filter((r) => r.isActive).length;
-  const inactiveRepsCount = salesReps.filter((r) => !r.isActive).length;
-  const effectiveStatusFilter: StatusFilter =
-    statusFilter === "inactive" && inactiveRepsCount === 0 ? "all" : statusFilter;
-  const unassignedCount = leads.filter(
-    (l) => !salesReps.some((r) => r.id === l.assignedTo && r.isActive),
-  ).length;
+  const summary = useMemo(
+    () => computeRepsSummary(salesReps, leads, reminders),
+    [salesReps, leads, reminders],
+  );
 
-  const displayedReps = salesReps.filter((rep) => {
-    if (effectiveStatusFilter === "active") return rep.isActive;
-    if (effectiveStatusFilter === "inactive") return !rep.isActive;
-    return true;
-  });
+  const effectiveStatusFilter: RepStatusFilter =
+    compact && statusFilter === "inactive" && summary.inactiveCount === 0
+      ? "all"
+      : statusFilter;
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return summary.rows.filter((row) => {
+      if (effectiveStatusFilter === "active" && !row.rep.isActive) return false;
+      if (effectiveStatusFilter === "inactive" && row.rep.isActive) return false;
+      if (q && !compact) {
+        return (
+          row.rep.name.toLowerCase().includes(q) ||
+          row.rep.email.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [summary.rows, effectiveStatusFilter, searchQuery, compact]);
+
+  const selectedSheetRow: ComputedRepRow | null = useMemo(() => {
+    if (!selectedSheetRepId) return null;
+    return summary.rows.find((r) => r.rep.id === selectedSheetRepId) ?? null;
+  }, [summary.rows, selectedSheetRepId]);
 
   const toggleProject = (project: PlotProject) => {
     setProjects((prev) =>
-      prev.includes(project)
-        ? prev.filter((p) => p !== project)
-        : [...prev, project],
+      prev.includes(project) ? prev.filter((p) => p !== project) : [...prev, project],
     );
   };
 
   const toggleEditProject = (project: PlotProject) => {
     setEditProjects((prev) =>
-      prev.includes(project)
-        ? prev.filter((p) => p !== project)
-        : [...prev, project],
+      prev.includes(project) ? prev.filter((p) => p !== project) : [...prev, project],
     );
   };
 
@@ -214,9 +235,7 @@ export function AdminRepsPanel({
     } catch (err) {
       toast.error("Routing update failed", {
         description:
-          err instanceof Error
-            ? err.message
-            : "Could not change auto-assign setting.",
+          err instanceof Error ? err.message : "Could not change auto-assign setting.",
       });
     } finally {
       setTogglingRouting(false);
@@ -319,297 +338,11 @@ export function AdminRepsPanel({
     }
   };
 
-  return (
-    <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-title-3-semibold text-text-primary">
-              Sales Representatives &amp; Progress
-            </h2>
-            <Chip variant="subtle" color="blue">
-              {activeRepsCount} Active
-            </Chip>
-            {inactiveRepsCount > 0 && (
-              <Chip variant="subtle" color="neutral">
-                {inactiveRepsCount} Inactive
-              </Chip>
-            )}
-            {unassignedCount > 0 && (
-              <Chip variant="subtle" color="orange">
-                {unassignedCount} Unassigned Leads
-              </Chip>
-            )}
-          </div>
-          <p className="text-caption-1-regular text-text-tertiary">
-            Toggle active/inactive reps, edit rep email or name, reset passwords, and inspect lead pipelines.
-          </p>
-        </div>
+  const showMobileAutoAssign =
+    Boolean(onToggleAutoAssign) && typeof autoAssignEnabled === "boolean";
 
-        <div className="flex flex-wrap items-center gap-2">
-          {inactiveRepsCount > 0 && (
-            <SegmentedControl
-              aria-label="Filter sales reps by status"
-              selectedKeys={[effectiveStatusFilter]}
-              onSelectionChange={(keys) => {
-                const first = Array.from(keys)[0];
-                if (first) setStatusFilter(String(first) as StatusFilter);
-              }}
-            >
-              <SegmentedControlItem key="all" id="all">
-                All ({salesReps.length})
-              </SegmentedControlItem>
-              <SegmentedControlItem key="active" id="active">
-                Active ({activeRepsCount})
-              </SegmentedControlItem>
-              <SegmentedControlItem key="inactive" id="inactive">
-                Inactive ({inactiveRepsCount})
-              </SegmentedControlItem>
-            </SegmentedControl>
-          )}
-
-          <Button
-            variant="primary"
-            size="small"
-            leadingIcon={RiUserAddLine}
-            onClick={() => setAddOpen(true)}
-          >
-            Add Rep
-          </Button>
-        </div>
-      </div>
-
-      {!compact && onToggleAutoAssign && typeof autoAssignEnabled === "boolean" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <RiShieldCheckLine className="size-4 shrink-0 text-accent-600" aria-hidden />
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body-medium text-text-primary">
-                Incoming Lead Auto-Assignment
-              </span>
-              <Chip variant="bold" color={autoAssignEnabled ? "blue" : "neutral"}>
-                {autoAssignEnabled ? "Auto-Assign On" : "Unassigned Queue Default"}
-              </Chip>
-            </div>
-            <span className="text-caption-1-regular text-text-tertiary">
-              {autoAssignEnabled
-                ? "New leads automatically distribute evenly across active project reps."
-                : "New leads stay in the Unassigned Queue until assigned manually."}
-            </span>
-          </div>
-          <Switch
-            aria-label="Toggle automatic round-robin assignment for incoming webhook leads"
-            isSelected={autoAssignEnabled}
-            isDisabled={togglingRouting}
-            onChange={handleToggleAutoAssign}
-          >
-            Auto-assign incoming leads
-          </Switch>
-        </div>
-      )}
-
-      {compact ? (
-        <Table aria-label="Sales representatives overview leaderboard" className="text-body-regular">
-          <TableHeader>
-            <TableColumn isRowHeader>Sales Rep</TableColumn>
-            <TableColumn>Status</TableColumn>
-            <TableColumn>Assigned</TableColumn>
-            <TableColumn>Hot / Qual.</TableColumn>
-            <TableColumn>Visits</TableColumn>
-            <TableColumn>Booked</TableColumn>
-            <TableColumn>Action</TableColumn>
-          </TableHeader>
-          <TableBody>
-            {displayedReps.map((rep) => {
-              const repLeads = leads.filter((l) => l.assignedTo === rep.id);
-              const qualifiedOrHot = repLeads.filter(
-                (l) => l.stage === "Qualified" || l.qualification === "Hot",
-              ).length;
-              const visitsScheduled = repLeads.filter(
-                (l) =>
-                  l.siteVisit.status === "Scheduled" ||
-                  l.siteVisit.status === "Rescheduled",
-              ).length;
-              const visitsDone = repLeads.filter(
-                (l) => l.siteVisit.status === "Completed",
-              ).length;
-              const booked = repLeads.filter((l) => l.stage === "Booked").length;
-
-              return (
-                <TableRow key={rep.id} id={rep.id} className={cx(!rep.isActive && "opacity-70")}>
-                  <TableCell>
-                    <div className="flex items-center gap-2.5">
-                      <Avatar
-                        size="sm"
-                        src={rep.avatarUrl}
-                        color={rep.avatarColor}
-                        initials={rep.initials}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-body-medium text-text-primary">{rep.name}</p>
-                        <p className="truncate text-caption-1-regular text-text-tertiary">{rep.email}</p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Chip variant="subtle" color={rep.isActive ? "lime" : "neutral"}>
-                      {rep.isActive ? "Active" : "Inactive"}
-                    </Chip>
-                  </TableCell>
-                  <TableCell className="tabular-nums text-text-primary">{repLeads.length}</TableCell>
-                  <TableCell className="tabular-nums text-text-secondary">{qualifiedOrHot}</TableCell>
-                  <TableCell className="tabular-nums text-text-secondary">
-                    {visitsScheduled}/{visitsDone}
-                  </TableCell>
-                  <TableCell className="tabular-nums text-text-primary">{booked}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      leadingIcon={RiEyeLine}
-                      onClick={() => onViewRepLeads(rep.id)}
-                    >
-                      View
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {displayedReps.map((rep) => {
-            const repLeads = leads.filter((l) => l.assignedTo === rep.id);
-            const qualifiedOrHot = repLeads.filter(
-              (l) => l.stage === "Qualified" || l.qualification === "Hot",
-            ).length;
-            const visitsScheduled = repLeads.filter(
-              (l) =>
-                l.siteVisit.status === "Scheduled" ||
-                l.siteVisit.status === "Rescheduled",
-            ).length;
-            const visitsDone = repLeads.filter(
-              (l) => l.siteVisit.status === "Completed",
-            ).length;
-            const booked = repLeads.filter((l) => l.stage === "Booked").length;
-            const dueFollowUps = reminders.filter(
-              (r) =>
-                r.assignedTo === rep.id &&
-                !r.completed &&
-                (r.dueLabel === "Overdue" || r.dueLabel === "Today"),
-            ).length;
-
-            return (
-              <div
-                key={rep.id}
-                className={cx(
-                  "flex flex-col justify-between gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4 transition-opacity",
-                  !rep.isActive && "opacity-75",
-                )}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Avatar
-                      size="md"
-                      src={rep.avatarUrl}
-                      color={rep.avatarColor}
-                      initials={rep.initials}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="min-w-0 truncate text-body-medium text-text-primary">
-                          {rep.name}
-                        </p>
-                        <Chip
-                          variant="subtle"
-                          color={rep.isActive ? "lime" : "neutral"}
-                          className="shrink-0"
-                        >
-                          {rep.isActive ? "Active" : "Inactive"}
-                        </Chip>
-                      </div>
-                      <p className="flex min-w-0 items-center gap-1 text-caption-1-regular text-text-secondary">
-                        <RiMailLine className="size-3.5 shrink-0" aria-hidden />
-                        <span className="min-w-0 truncate">{rep.email}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Switch
-                      aria-label={`Toggle active status for ${rep.name}`}
-                      isSelected={rep.isActive}
-                      isDisabled={togglingRepId === rep.id}
-                      onChange={(selected) => handleToggleActive(rep, selected)}
-                    >
-                      {rep.isActive ? "Active" : "Paused"}
-                    </Switch>
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      leadingIcon={RiEyeLine}
-                      onClick={() => onViewRepLeads(rep.id)}
-                    >
-                      Leads ({repLeads.length})
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      iconOnly
-                      leadingIcon={RiEditLine}
-                      aria-label={`Edit ${rep.name}`}
-                      title={`Edit ${rep.name} & reset password`}
-                      onClick={() => openEditModal(rep)}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-background-secondary-default p-2.5 text-center sm:grid-cols-4">
-                  <div>
-                    <p className="text-caption-1-regular text-text-tertiary">Assigned</p>
-                    <p className="text-body-medium tabular-nums text-text-primary">{repLeads.length}</p>
-                  </div>
-                  <div>
-                    <p className="text-caption-1-regular text-text-tertiary">Hot / Qual.</p>
-                    <p className="text-body-medium tabular-nums text-text-primary">{qualifiedOrHot}</p>
-                  </div>
-                  <div>
-                    <p className="text-caption-1-regular text-text-tertiary">Visits</p>
-                    <p className="text-body-medium tabular-nums text-text-primary">
-                      {visitsScheduled}/{visitsDone}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-caption-1-regular text-text-tertiary">Booked</p>
-                    <p className="text-body-medium tabular-nums text-text-primary">{booked}</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-caption-1-regular">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {rep.assignedProjects.map((proj) => (
-                      <Chip key={proj} variant="subtle" color="neutral">
-                        {proj}
-                      </Chip>
-                    ))}
-                  </div>
-                  <span
-                    className={
-                      dueFollowUps > 0
-                        ? "text-status-orange-text"
-                        : "text-text-tertiary"
-                    }
-                  >
-                    {dueFollowUps} follow-ups due
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
+  const sharedModals = (
+    <>
       {/* Add Rep Modal */}
       <Modal
         isOpen={addOpen}
@@ -685,7 +418,7 @@ export function AdminRepsPanel({
               </div>
 
               {formError && (
-                <p className="text-caption-1-medium text-text-error-primary">
+                <p role="alert" className="text-caption-1-medium text-text-error-primary">
                   {formError}
                 </p>
               )}
@@ -885,9 +618,7 @@ export function AdminRepsPanel({
                             setEditingRep(null);
                           } catch (err) {
                             setEditError(
-                              err instanceof Error
-                                ? err.message
-                                : "Could not pause rep.",
+                              err instanceof Error ? err.message : "Could not pause rep.",
                             );
                           } finally {
                             setPausingRep(false);
@@ -1090,10 +821,7 @@ export function AdminRepsPanel({
                 </div>
 
                 {deleteError && (
-                  <p
-                    role="alert"
-                    className="text-caption-1-medium text-text-error-primary"
-                  >
+                  <p role="alert" className="text-caption-1-medium text-text-error-primary">
                     {deleteError}
                   </p>
                 )}
@@ -1123,6 +851,235 @@ export function AdminRepsPanel({
           );
         }}
       </Modal>
-    </section>
+    </>
+  );
+
+  /* ─────────────── Compact Mode (Overview Leaderboard) ─────────────── */
+  if (compact) {
+    return (
+      <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-title-3-semibold text-text-primary">
+                Sales Representatives &amp; Progress
+              </h2>
+              <Chip variant="subtle" color="blue">
+                {summary.activeCount} Active
+              </Chip>
+              {summary.inactiveCount > 0 && (
+                <Chip variant="subtle" color="neutral">
+                  {summary.inactiveCount} Inactive
+                </Chip>
+              )}
+              {summary.unassignedCount > 0 && (
+                <Chip variant="subtle" color="orange">
+                  {summary.unassignedCount} Unassigned Leads
+                </Chip>
+              )}
+            </div>
+            <p className="text-caption-1-regular text-text-tertiary">
+              Toggle active/inactive reps, edit rep email or name, reset passwords, and inspect lead pipelines.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {summary.inactiveCount > 0 && (
+              <SegmentedControl
+                aria-label="Filter sales reps by status"
+                selectedKeys={[effectiveStatusFilter]}
+                onSelectionChange={(keys) => {
+                  const first = Array.from(keys)[0];
+                  if (first) setStatusFilter(String(first) as RepStatusFilter);
+                }}
+              >
+                <SegmentedControlItem key="all" id="all">
+                  All ({summary.totalReps})
+                </SegmentedControlItem>
+                <SegmentedControlItem key="active" id="active">
+                  Active ({summary.activeCount})
+                </SegmentedControlItem>
+                <SegmentedControlItem key="inactive" id="inactive">
+                  Inactive ({summary.inactiveCount})
+                </SegmentedControlItem>
+              </SegmentedControl>
+            )}
+
+            <Button
+              variant="primary"
+              size="small"
+              leadingIcon={RiUserAddLine}
+              onClick={() => setAddOpen(true)}
+            >
+              Add Rep
+            </Button>
+          </div>
+        </div>
+
+        <Table aria-label="Sales representatives overview leaderboard" className="text-body-regular">
+          <TableHeader>
+            <TableColumn isRowHeader>Sales Rep</TableColumn>
+            <TableColumn>Status</TableColumn>
+            <TableColumn>Assigned</TableColumn>
+            <TableColumn>Hot / Qual.</TableColumn>
+            <TableColumn>Visits</TableColumn>
+            <TableColumn>Booked</TableColumn>
+            <TableColumn>Action</TableColumn>
+          </TableHeader>
+          <TableBody>
+            {filteredRows.map((row) => (
+              <TableRow key={row.rep.id} id={row.rep.id} className={cx(!row.rep.isActive && "opacity-70")}>
+                <TableCell>
+                  <div className="flex items-center gap-2.5">
+                    <Avatar
+                      size="sm"
+                      src={row.rep.avatarUrl}
+                      color={row.rep.avatarColor}
+                      initials={row.rep.initials}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-body-medium text-text-primary">{row.rep.name}</p>
+                      <p className="truncate text-caption-1-regular text-text-tertiary">{row.rep.email}</p>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Chip variant="subtle" color={row.rep.isActive ? "lime" : "neutral"}>
+                    {row.rep.isActive ? "Active" : "Inactive"}
+                  </Chip>
+                </TableCell>
+                <TableCell className="tabular-nums text-text-primary">{row.assigned}</TableCell>
+                <TableCell className="tabular-nums text-text-secondary">{row.hotQualified}</TableCell>
+                <TableCell className="tabular-nums text-text-secondary">{row.visitsText}</TableCell>
+                <TableCell className="tabular-nums text-text-primary">{row.booked}</TableCell>
+                <TableCell>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    leadingIcon={RiEyeLine}
+                    onClick={() => onViewRepLeads(row.rep.id)}
+                  >
+                    View
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+
+        {sharedModals}
+      </section>
+    );
+  }
+
+  /* ─────────────── Full V2 Mode (#reps) ─────────────── */
+  return (
+    <div className="flex flex-col gap-4 lg:gap-5">
+      {/* Unified Header Row */}
+      <div className="flex items-center justify-between gap-3 px-0.5">
+        <div className="min-w-0">
+          <h1 className="text-title-2-bold text-text-primary lg:text-[28px] lg:leading-[34px]">
+            <span className="lg:hidden">Sales reps</span>
+            <span className="hidden lg:inline">Sales representatives</span>
+          </h1>
+          <p className="mt-0.5 hidden text-body-regular text-text-secondary lg:block">
+            Control rep active status, project assignments, and pipeline load.
+          </p>
+        </div>
+
+        {/* Desktop Add rep button */}
+        <Button
+          variant="primary"
+          size="medium"
+          leadingIcon={RiUserAddLine}
+          onClick={() => setAddOpen(true)}
+          className="hidden h-11 shrink-0 rounded-xl px-4 lg:inline-flex"
+        >
+          Add rep
+        </Button>
+
+        {/* Mobile 44px icon button */}
+        <Button
+          variant="primary"
+          size="medium"
+          iconOnly
+          leadingIcon={RiUserAddLine}
+          aria-label="Add rep"
+          title="Add rep"
+          onClick={() => setAddOpen(true)}
+          className="size-11 shrink-0 rounded-xl p-0 lg:hidden"
+        />
+      </div>
+
+      {/* Stat Strip (Desktop BoardUI StatCards / Mobile 3-tile) */}
+      <RepsStatStrip
+        summary={summary}
+        onFilterActive={() => setStatusFilter("active")}
+        onViewUnassigned={() => onViewRepLeads("unassigned")}
+      />
+      <RepsMobileSummary summary={summary} />
+
+      {/* Mobile Auto-assign Card (keeps toggle reachable below 1024px) */}
+      {showMobileAutoAssign && (
+        <AutoAssignMobileCard
+          enabled={autoAssignEnabled}
+          disabled={togglingRouting}
+          onToggle={handleToggleAutoAssign}
+        />
+      )}
+
+      {/* Main Body: Table + 280px Right Column (stacks 3-col below 1360px so 1280px never clips Actions) */}
+      <div className="grid grid-cols-1 items-start gap-4 min-[1360px]:grid-cols-[minmax(0,1fr)_280px]">
+        <RepsDesktopTable
+          summary={summary}
+          rows={filteredRows}
+          statusFilter={effectiveStatusFilter}
+          onStatusFilterChange={setStatusFilter}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          togglingRepId={togglingRepId}
+          onToggleActive={(row, next) => handleToggleActive(row.rep, next)}
+          onViewLeads={onViewRepLeads}
+          onEditRep={(row) => openEditModal(row.rep)}
+        />
+
+        <RepsMobileList
+          summary={summary}
+          rows={filteredRows}
+          statusFilter={effectiveStatusFilter}
+          onStatusFilterChange={setStatusFilter}
+          onSelectRep={(row, triggerEl) => {
+            sheetTriggerRef.current = triggerEl;
+            setSelectedSheetRepId(row.rep.id);
+          }}
+        />
+
+        <RepsRightRail
+          summary={summary}
+          autoAssignEnabled={autoAssignEnabled}
+          togglingRouting={togglingRouting}
+          onToggleAutoAssign={onToggleAutoAssign ? handleToggleAutoAssign : undefined}
+        />
+      </div>
+
+      {/* Mobile Bottom Detail Sheet */}
+      <RepDetailSheet
+        row={selectedSheetRow}
+        isOpen={Boolean(selectedSheetRow)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedSheetRepId(null);
+            // Return focus to triggering row button for keyboard/SR users
+            requestAnimationFrame(() => sheetTriggerRef.current?.focus());
+          }
+        }}
+        togglingRepId={togglingRepId}
+        onToggleActive={(row, next) => handleToggleActive(row.rep, next)}
+        onViewLeads={onViewRepLeads}
+        onEditRep={(row) => openEditModal(row.rep)}
+      />
+
+      {sharedModals}
+    </div>
   );
 }
