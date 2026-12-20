@@ -4,20 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   RiAddLine,
   RiCheckLine,
-  RiCodeSSlashLine,
   RiDeleteBinLine,
   RiErrorWarningLine,
   RiFileCopyLine,
   RiGitBranchLine,
-  RiGlobalLine,
-  RiHome4Line,
   RiLinksLine,
-  RiMegaphoneLine,
   RiRefreshLine,
   RiSave3Line,
   RiSendPlane2Line,
   RiShieldCheckLine,
-  RiWhatsappLine,
 } from "@remixicon/react";
 import { Chip, type ChipColor } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
@@ -28,11 +23,18 @@ import { Switch } from "@/components/base/switch/switch";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/base/tabs/tabs";
 import { toast } from "@/components/base/toast/toast";
 import {
+  GoogleAdsTabLogo,
+  MetaTabLogo,
+  SourceChip,
+  SourceLogo,
+  WebsiteTabLogo,
+  WhatsAppTabLogo,
+} from "@/components/crm/source-badge";
+import {
   DEFAULT_META_CAPI_CONFIG,
   DEFAULT_PROJECT_NAMES,
   DEFAULT_PROJECT_ROUTING_CONFIG,
   GENERAL_ENQUIRY_PROJECT,
-  SOURCE_CONFIG,
   type Lead,
   type LeadSource,
   type MetaCapiConfig,
@@ -652,9 +654,7 @@ export function LeadSourcesPanel({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Chip variant="subtle" color={SOURCE_CONFIG[ch.source]}>
-                    {ch.source}
-                  </Chip>
+                  <SourceChip source={ch.source} />
                   {ch.source === "Meta Ads" && (
                     <Chip variant="subtle" color={metaReady ? "lime" : "orange"}>
                       {metaReady ? "Token Saved" : "Needs Setup"}
@@ -702,12 +702,19 @@ export function LeadSourcesPanel({
 
         <Tabs defaultSelectedKey="website">
           <TabList aria-label="Native CRM integration setup guides">
-            <Tab id="website" icon={RiGlobalLine}>Website Forms</Tab>
-            <Tab id="portals" icon={RiHome4Line}>Magicbricks / 99acres / Housing</Tab>
-            <Tab id="meta" icon={RiMegaphoneLine}>Meta Lead Ads (Direct)</Tab>
-            <Tab id="google" icon={RiCodeSSlashLine}>Google Ads</Tab>
-            <Tab id="whatsapp" icon={RiWhatsappLine}>WhatsApp / OpenWA CTWA</Tab>
-            <Tab id="capi" icon={RiShieldCheckLine}>Meta CAPI &amp; Ads Sync</Tab>
+            <Tab id="website" icon={WebsiteTabLogo}>Website Forms</Tab>
+            <Tab id="portals">
+              <span className="inline-flex items-center -space-x-1" aria-hidden>
+                <SourceLogo source="Magicbricks" size="xs" />
+                <SourceLogo source="99acres" size="xs" />
+                <SourceLogo source="Housing.com" size="xs" />
+              </span>
+              <span>Magicbricks · 99acres · Housing</span>
+            </Tab>
+            <Tab id="meta" icon={MetaTabLogo}>Meta Ads</Tab>
+            <Tab id="google" icon={GoogleAdsTabLogo}>Google Ads</Tab>
+            <Tab id="whatsapp" icon={WhatsAppTabLogo}>WhatsApp / OpenWA</Tab>
+            <Tab id="capi" icon={MetaTabLogo}>Meta CAPI</Tab>
             <Tab id="routing" icon={RiGitBranchLine}>Project Routing</Tab>
           </TabList>
 
@@ -716,8 +723,9 @@ export function LeadSourcesPanel({
             <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Connect alokadevelopers.com &amp; greencounty.alokadevelopers.com
+                  <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                    <SourceLogo source="Website" size="md" />
+                    <span>Connect alokadevelopers.com &amp; greencounty.alokadevelopers.com</span>
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
                     Supported natively for Fluent Forms, WPForms, Gravity Forms, Elementor Pro Webhooks, Contact Form 7, or custom PHP forms via <code dir="ltr">POST /api/webhooks/website</code>.
@@ -795,7 +803,7 @@ export function LeadSourcesPanel({
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
-                  <Chip variant="subtle" color="rose">Magicbricks</Chip>
+                  <SourceChip source="Magicbricks" className="self-start" />
                   <p className="text-caption-1-regular text-text-secondary">
                     1. Open Magicbricks CRM → <strong>Settings → Lead Distribution</strong>.<br />
                     2. Click <strong>Add a CRM integration</strong>.<br />
@@ -818,7 +826,7 @@ export function LeadSourcesPanel({
                 </div>
 
                 <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
-                  <Chip variant="subtle" color="cyan">99acres</Chip>
+                  <SourceChip source="99acres" className="self-start" />
                   <p className="text-caption-1-regular text-text-secondary">
                     1. Open My99acres / request CRM Push activation with your account manager.<br />
                     2. Set Method <strong>POST JSON</strong> (or GET callback).<br />
@@ -841,7 +849,7 @@ export function LeadSourcesPanel({
                 </div>
 
                 <div className="flex flex-col gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-3">
-                  <Chip variant="subtle" color="orange">Housing.com</Chip>
+                  <SourceChip source="Housing.com" className="self-start" />
                   <p className="text-caption-1-regular text-text-secondary">
                     1. Share this dedicated URL with your Housing.com CRM integration team.<br />
                     2. Format <strong>JSON</strong> (name, phone, email, project).<br />
@@ -871,8 +879,9 @@ export function LeadSourcesPanel({
             <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Connect Facebook &amp; Instagram Lead Ads Natively via Meta Graph API
+                  <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                    <SourceLogo source="Meta Ads" size="md" />
+                    <span>Connect Facebook &amp; Instagram Lead Ads Natively via Meta Graph API</span>
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
                     Meta posts <code dir="ltr">leadgen_id</code> directly to <code dir="ltr">/api/webhooks/meta</code>; our server pulls the buyer&apos;s name, phone, email, and campaign from Meta Graph API automatically.
@@ -957,8 +966,9 @@ export function LeadSourcesPanel({
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Google Ads Lead Form Direct Webhook
+                  <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                    <SourceLogo source="Google Ads" size="md" />
+                    <span>Google Ads Lead Form Direct Webhook</span>
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
                     Paste directly into Google Ads → Campaigns → Assets → Lead Form → Webhook integration. Our server unpacks Google&apos;s <code dir="ltr">user_column_data</code> automatically.
@@ -992,8 +1002,9 @@ export function LeadSourcesPanel({
             <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    OpenWA Gateway (CTWA Ads) &amp; WhatsApp Cloud API Webhook
+                  <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                    <SourceLogo source="WhatsApp" size="md" />
+                    <span>OpenWA Gateway (CTWA Ads) &amp; WhatsApp Cloud API Webhook</span>
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
                     Forward inbound OpenWA messages (including Meta Click-to-WhatsApp <code dir="ltr">ctwaContext.sourceId</code>) or connect Meta WhatsApp Cloud API directly to <code dir="ltr">/api/webhooks/whatsapp</code>.
@@ -1027,8 +1038,9 @@ export function LeadSourcesPanel({
             <div className="flex flex-col gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-body-medium text-text-primary">
-                    Meta Conversions API (CAPI) &amp; Conversion Leads Sync
+                  <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                    <SourceLogo source="Meta Ads" size="md" />
+                    <span>Meta Conversions API (CAPI) &amp; Conversion Leads Sync</span>
                   </h3>
                   <p className="text-caption-1-regular text-text-tertiary">
                     Routes Qualified, Visit Scheduled, Visit Done, Booked (Purchase value in INR), and Not Interested signals back to Meta Dataset{" "}
@@ -1614,9 +1626,7 @@ export function LeadSourcesPanel({
                   <span dir="ltr" className="text-caption-1-regular text-text-tertiary">
                     {evt.phone}
                   </span>
-                  <Chip variant="subtle" color="neutral">
-                    {evt.source}
-                  </Chip>
+                  <SourceChip source={evt.source} />
                   <span className="text-caption-1-regular text-text-secondary">
                     {evt.project}
                   </span>

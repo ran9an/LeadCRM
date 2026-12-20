@@ -15,6 +15,7 @@ import {
   ModalHeader,
 } from "@/components/base/modal/modal";
 import { Select, SelectItem } from "@/components/base/select/select";
+import { SourceLogo } from "@/components/crm/source-badge";
 import { Textarea } from "@/components/base/textarea/textarea";
 import {
   DEFAULT_PROJECT_NAMES,
@@ -336,8 +337,9 @@ export function LeadImportModal({
                 }}
               >
                 {SOURCES.map((src) => (
-                  <SelectItem key={src} id={src}>
-                    {src}
+                  <SelectItem key={src} id={src} textValue={src}>
+                    <SourceLogo source={src} size="sm" />
+                    <span>{src}</span>
                   </SelectItem>
                 ))}
               </Select>

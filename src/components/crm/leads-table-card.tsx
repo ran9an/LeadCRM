@@ -44,11 +44,11 @@ import {
   TableRow,
 } from "@/components/base/table/table";
 import { toast } from "@/components/base/toast/toast";
+import { SourceChip } from "@/components/crm/source-badge";
 import { ChevronSortDown } from "@/components/foundations/icons/chevrons";
 import {
   matchesLeadQuery,
   QUALIFICATION_CONFIG,
-  SOURCE_CONFIG,
   STAGE_CONFIG,
   VISIT_STATUS_CONFIG,
   formatLeadDateShort,
@@ -188,9 +188,7 @@ export function LeadsTableCard({
             (lead.campaignId ? `Campaign ${lead.campaignId}` : "");
           return (
             <div className="flex flex-col items-start gap-0.5">
-              <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
-                {lead.source}
-              </Chip>
+              <SourceChip source={lead.source} />
               {attrSubtitle && (
                 <span
                   title={[

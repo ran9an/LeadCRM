@@ -21,6 +21,7 @@ import {
   SegmentedControlItem,
 } from "@/components/base/segmented-control/segmented-control";
 import { Select, SelectItem } from "@/components/base/select/select";
+import { SourceLogo } from "@/components/crm/source-badge";
 import {
   formatLeadDateShort,
   GENERAL_ENQUIRY_PROJECT,
@@ -304,8 +305,19 @@ export function UnifiedFilterControl({
                   }}
                 >
                   {SOURCES.map((src) => (
-                    <SelectItem key={src} id={src}>
-                      {src === "All" ? "All Sources" : src}
+                    <SelectItem
+                      key={src}
+                      id={src}
+                      textValue={src === "All" ? "All Sources" : src}
+                    >
+                      {src === "All" ? (
+                        "All Sources"
+                      ) : (
+                        <>
+                          <SourceLogo source={src} size="sm" />
+                          <span>{src}</span>
+                        </>
+                      )}
                     </SelectItem>
                   ))}
                 </Select>

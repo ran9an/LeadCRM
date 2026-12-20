@@ -9,6 +9,7 @@ import {
 } from "@remixicon/react";
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
+import { SourceLogo } from "@/components/crm/source-badge";
 import type { FollowUpReminder } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
 
@@ -111,8 +112,12 @@ export function ActivityFeedCard({
                   <p className={cx("truncate text-body-medium text-text-primary", reminder.completed && "line-through")}>
                     {reminder.title}
                   </p>
-                  <p className="truncate text-caption-1-regular text-text-tertiary">
-                    {reminder.leadName} ({reminder.project}, {reminder.source})
+                  <p className="flex items-center gap-1 truncate text-caption-1-regular text-text-tertiary">
+                    <span className="truncate">{reminder.leadName} ({reminder.project},</span>
+                    <span className="inline-flex shrink-0 items-center gap-1">
+                      <SourceLogo source={reminder.source} size="xs" />
+                      <span>{reminder.source})</span>
+                    </span>
                   </p>
                 </div>
               </button>

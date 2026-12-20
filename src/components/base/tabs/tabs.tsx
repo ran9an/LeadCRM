@@ -96,13 +96,13 @@ export function TabList<T extends object>({ className, ref, ...props }: TabListP
   }, [direction]);
 
   return (
-    <div ref={wrapperRef} className="relative w-full">
+    <div ref={wrapperRef} className="relative w-full overflow-x-auto">
       <AriaTabList
         ref={ref}
         {...props}
         className={(state) =>
           cx(
-            "flex w-full items-center gap-1 border-b border-separator-border",
+            "flex w-max min-w-full items-center gap-1 border-b border-separator-border",
             typeof className === "function" ? className(state) : className,
           )
         }

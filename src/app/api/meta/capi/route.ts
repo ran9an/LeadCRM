@@ -143,7 +143,7 @@ export async function POST(request: Request) {
       assignedTo: "unassigned",
       assignedBy: "CAPI Test",
       assignedAt: "Today",
-      lastCallOutcome: "Connected - Interested",
+      lastCallOutcome: "Detailed Discussion",
       lastContact: "Just now",
       nextFollowUp: "Tomorrow",
       followUpUrgency: "Due Today",

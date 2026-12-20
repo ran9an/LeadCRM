@@ -40,6 +40,7 @@ import { ProfileSettingsModal } from "@/components/crm/profile-settings-modal";
 import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
+import { SourceLogo } from "@/components/crm/source-badge";
 import { UnifiedFilterControl } from "@/components/crm/unified-filter-drawer";
 import {
   buildMonthlyTrends,
@@ -814,7 +815,10 @@ export default function SalesRepCrmPage() {
                     trailingIcon={RiCloseLine}
                     onClick={() => setSourceFilter("All")}
                   >
-                    Source: {sourceFilter}
+                    <span className="inline-flex items-center gap-1.5">
+                      <SourceLogo source={sourceFilter} size="xs" />
+                      <span>Source: {sourceFilter}</span>
+                    </span>
                   </Button>
                 )}
                 {qualFilter !== "All" && (

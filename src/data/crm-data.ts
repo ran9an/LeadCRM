@@ -134,7 +134,8 @@ export type SiteVisitStatus =
 
 export type CallDisposition =
   | "Not Called Yet"
-  | "Connected - Interested"
+  | "Basic Discussion"
+  | "Detailed Discussion"
   | "Details / Brochure Shared"
   | "Site Visit Confirmed"
   | "Negotiation / Token Discussed"
@@ -148,7 +149,8 @@ export type CallDisposition =
 
 export const CALL_DISPOSITIONS: CallDisposition[] = [
   "Not Called Yet",
-  "Connected - Interested",
+  "Basic Discussion",
+  "Detailed Discussion",
   "Details / Brochure Shared",
   "Site Visit Confirmed",
   "Negotiation / Token Discussed",

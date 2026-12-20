@@ -30,13 +30,13 @@ import { Input } from "@/components/base/input/input";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { Switch } from "@/components/base/switch/switch";
 import { Textarea } from "@/components/base/textarea/textarea";
+import { SourceChip } from "@/components/crm/source-badge";
 import {
   CALL_DISPOSITIONS,
   DEFAULT_PROJECT_NAMES,
   GENERAL_ENQUIRY_PROJECT,
   NOT_INTERESTED_REASONS,
   QUALIFICATION_CONFIG,
-  SOURCE_CONFIG,
   STAGE_CONFIG,
   type CallDisposition,
   type FollowUpReminder,
@@ -338,6 +338,11 @@ export function LeadDetailDrawer({
   const availableProjects = Array.from(
     new Set([draft.project, ...projectNames, GENERAL_ENQUIRY_PROJECT].filter(Boolean)),
   );
+  const availableCallDispositions = (CALL_DISPOSITIONS as readonly string[]).includes(
+    draft.callOutcome,
+  )
+    ? CALL_DISPOSITIONS
+    : ([draft.callOutcome, ...CALL_DISPOSITIONS] as CallDisposition[]);
   const stageMeta = STAGE_CONFIG[draft.stage];
   const qualMeta = QUALIFICATION_CONFIG[draft.qualification];
 
@@ -421,7 +426,8 @@ export function LeadDetailDrawer({
       return;
     }
     if (
-      (next === "Connected - Interested" ||
+      (next === "Basic Discussion" ||
+        next === "Detailed Discussion" ||
         next === "Details / Brochure Shared") &&
       draft.stage === "New"
     ) {
@@ -599,9 +605,7 @@ export function LeadDetailDrawer({
                   <Chip variant="caption" color={qualMeta.chipColor}>
                     {qualMeta.label}
                   </Chip>
-                  <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
-                    {lead.source}
-                  </Chip>
+                  <SourceChip source={lead.source} />
                   {contactDirty && !editingContact && (
                     <Chip variant="subtle" color="orange">
                       Contact Edited
@@ -945,7 +949,7 @@ export function LeadDetailDrawer({
                       }
                     }}
                   >
-                    {CALL_DISPOSITIONS.map((d) => (
+                    {availableCallDispositions.map((d) => (
                       <SelectItem key={d} id={d}>
                         {d}
                       </SelectItem>

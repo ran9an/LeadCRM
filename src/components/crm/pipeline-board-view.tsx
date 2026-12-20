@@ -10,9 +10,9 @@ import {
 import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { SearchField } from "@/components/base/search-field/search-field";
+import { SourceChip } from "@/components/crm/source-badge";
 import {
   QUALIFICATION_CONFIG,
-  SOURCE_CONFIG,
   STAGE_CONFIG,
   matchesLeadQuery,
   type Lead,
@@ -173,9 +173,7 @@ export function PipelineBoardView({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Chip variant="subtle" color={SOURCE_CONFIG[lead.source]}>
-                            {lead.source}
-                          </Chip>
+                          <SourceChip source={lead.source} />
                           <Chip variant="caption" color={qual.chipColor}>
                             {qual.label}
                           </Chip>
