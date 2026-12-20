@@ -3,24 +3,17 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import {
   RiAddLine,
-  RiBuilding2Line,
   RiCloseLine,
-  RiDeleteBinLine,
-  RiDownloadLine,
   RiEditLine,
-  RiExternalLinkLine,
-  RiFileCopyLine,
-  RiFileTextLine,
   RiImageAddLine,
-  RiLayoutGridLine,
   RiMapPinLine,
-  RiShieldCheckLine,
   RiUpload2Line,
 } from "@remixicon/react";
-import { Chip, type ChipColor } from "@/components/base/badges/chip";
+import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import {
+  AlertDialog,
   Modal,
   ModalBody,
   ModalFooter,
@@ -35,6 +28,16 @@ import { Select, SelectItem } from "@/components/base/select/select";
 import { Textarea } from "@/components/base/textarea/textarea";
 import { toast } from "@/components/base/toast/toast";
 import type { Lead, ProjectDetail, ProjectStatus } from "@/data/crm-data";
+import { ProjectCard } from "./project-card";
+import {
+  isImageAssetUrl,
+  isSafeDataUrl,
+  isSafeHttpUrl,
+  splitPreservingParens,
+} from "./project-card-helpers";
+
+export { ProjectCard } from "./project-card";
+export type { ProjectCardProps } from "./project-card";
 
 const STATUS_FILTERS: ("All" | ProjectStatus)[] = [
   "All",
@@ -42,12 +45,6 @@ const STATUS_FILTERS: ("All" | ProjectStatus)[] = [
   "Pre-Launch",
   "Sold Out",
 ];
-
-const STATUS_COLOR: Record<ProjectStatus, ChipColor> = {
-  Active: "lime",
-  "Pre-Launch": "blue",
-  "Sold Out": "rose",
-};
 
 interface ProjectFormState {
   name: string;
@@ -121,10 +118,7 @@ function toFormState(project: ProjectDetail): ProjectFormState {
 }
 
 function splitTags(raw: string): string[] {
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return splitPreservingParens(raw);
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -134,10 +128,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Failed to read file"));
     reader.readAsDataURL(file);
   });
-}
-
-function isImageUrl(url: string): boolean {
-  return url.startsWith("data:image/") || /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url);
 }
 
 export function ProjectsPanel({
@@ -162,12 +152,24 @@ export function ProjectsPanel({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectDetail | null>(null);
   const [form, setForm] = useState<ProjectFormState>(EMPTY_FORM);
-  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const [activeUploads, setActiveUploads] = useState(0);
+  const uploadingAsset = activeUploads > 0;
   const [formError, setFormError] = useState<string | null>(null);
+  const [projectToDelete, setProjectToDelete] = useState<ProjectDetail | null>(null);
   const [previewAsset, setPreviewAsset] = useState<{
     title: string;
     url: string;
   } | null>(null);
+
+  const leadCountByProject = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const lead of leads) {
+      const key = lead.project.trim().toLowerCase();
+      if (!key) continue;
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [leads]);
 
   const filteredProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -176,8 +178,12 @@ export function ProjectsPanel({
       if (q) {
         return (
           p.name.toLowerCase().includes(q) ||
+          (p.shortCode?.toLowerCase().includes(q) ?? false) ||
+          (p.routingKeywords?.some((k) => k.toLowerCase().includes(q)) ?? false) ||
           p.location.toLowerCase().includes(q) ||
           p.reraNumber.toLowerCase().includes(q) ||
+          p.plotSizes.some((s) => s.toLowerCase().includes(q)) ||
+          p.amenities.some((a) => a.toLowerCase().includes(q)) ||
           p.nearbyLocations.some((n) => n.toLowerCase().includes(q)) ||
           p.highlights.toLowerCase().includes(q)
         );
@@ -208,7 +214,7 @@ export function ProjectsPanel({
   const handleImageFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     if (files.length === 0) return;
-    setUploadingAsset(true);
+    setActiveUploads((n) => n + 1);
     const added: string[] = [];
     try {
       for (const file of files) {
@@ -231,7 +237,7 @@ export function ProjectsPanel({
         description: err instanceof Error ? err.message : "Could not upload image.",
       });
     } finally {
-      setUploadingAsset(false);
+      setActiveUploads((n) => Math.max(0, n - 1));
       event.target.value = "";
     }
   };
@@ -249,7 +255,7 @@ export function ProjectsPanel({
       event.target.value = "";
       return;
     }
-    setUploadingAsset(true);
+    setActiveUploads((n) => n + 1);
     try {
       const url = onUploadAsset
         ? await onUploadAsset(file, kind === "brochure" ? "brochures" : "layouts")
@@ -272,7 +278,7 @@ export function ProjectsPanel({
         description: err instanceof Error ? err.message : "Could not upload file.",
       });
     } finally {
-      setUploadingAsset(false);
+      setActiveUploads((n) => Math.max(0, n - 1));
       event.target.value = "";
     }
   };
@@ -280,6 +286,12 @@ export function ProjectsPanel({
   const handleAddImageUrl = () => {
     const url = form.imageUrlInput.trim();
     if (!url) return;
+    if (!isSafeHttpUrl(url)) {
+      toast.error("Invalid image URL", {
+        description: "Enter a valid http:// or https:// image link.",
+      });
+      return;
+    }
     setForm((prev) => ({
       ...prev,
       images: [...prev.images, url],
@@ -347,14 +359,14 @@ export function ProjectsPanel({
       project.nearbyLocations.length > 0
         ? `Nearby: ${project.nearbyLocations.join(", ")}`
         : "",
-      project.googleMapUrl && !project.googleMapUrl.startsWith("data:")
-        ? `Google Map: ${project.googleMapUrl}`
+      isSafeHttpUrl(project.googleMapUrl)
+        ? `Google Map: ${project.googleMapUrl!.trim()}`
         : "",
-      project.brochureUrl && !project.brochureUrl.startsWith("data:")
-        ? `Brochure: ${project.brochureUrl}`
+      isSafeHttpUrl(project.brochureUrl)
+        ? `Brochure: ${project.brochureUrl!.trim()}`
         : "",
-      project.layoutPlanUrl && !project.layoutPlanUrl.startsWith("data:")
-        ? `Layout Plan: ${project.layoutPlanUrl}`
+      isSafeHttpUrl(project.layoutPlanUrl)
+        ? `Layout Plan: ${project.layoutPlanUrl!.trim()}`
         : "",
       `Highlights: ${project.highlights}`,
     ].filter(Boolean);
@@ -372,53 +384,54 @@ export function ProjectsPanel({
   };
 
   const openDocument = (title: string, url: string, fileName?: string) => {
-    if (isImageUrl(url)) {
-      setPreviewAsset({ title, url });
+    const trimmed = url.trim();
+    if (isImageAssetUrl(trimmed)) {
+      setPreviewAsset({ title, url: trimmed });
       return;
     }
-    if (url.startsWith("data:")) {
+    if (isSafeDataUrl(trimmed, "document")) {
       const link = document.createElement("a");
-      link.href = url;
+      link.href = trimmed;
       link.download = fileName || `${title.toLowerCase().replace(/\s+/g, "-")}.pdf`;
       link.click();
       return;
     }
-    if (/^https?:\/\//i.test(url.trim())) {
-      window.open(url.trim(), "_blank", "noopener,noreferrer");
+    if (isSafeHttpUrl(trimmed)) {
+      window.open(trimmed, "_blank", "noopener,noreferrer");
     } else {
       toast.error("Invalid link", {
-        description: "Only http:// or https:// links can be opened.",
+        description: "Only http:// or https:// links and PDF/image uploads can be opened.",
       });
     }
   };
 
   return (
-    <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <section className="flex flex-col gap-5 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 sm:p-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-title-3-semibold text-text-primary">
               Aloka Plot Projects Directory
             </h2>
-            <Chip variant="subtle" color="blue">
+            <Chip variant="caption" color="blue" className="rounded-md px-2 py-0.5">
               {`${projects.length} ${projects.length === 1 ? "Project" : "Projects"}`}
             </Chip>
-            <Chip variant="subtle" color="lime">
+            <Chip variant="caption" color="lime" className="rounded-md px-2 py-0.5">
               {totalAvailable} Plots Available
             </Chip>
           </div>
-          <p className="text-caption-1-regular text-text-tertiary">
+          <p className="max-w-2xl text-body-regular text-text-secondary">
             {isAdmin
               ? "Manage project photos, Google Maps, brochures, layout plans, nearby locations, and amenities. Changes appear immediately for all sales reps."
               : "Quick-reference project specs, pictures, Google Map, brochure, layout plan, nearby locations, and amenities."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2.5 lg:w-auto">
           <SearchField
             aria-label="Search projects"
-            placeholder="Search project, location, nearby…"
-            size="small"
+            placeholder="Search project, location…"
+            size="medium"
             value={search}
             onChange={setSearch}
             className="w-full sm:w-64"
@@ -426,11 +439,12 @@ export function ProjectsPanel({
           {isAdmin && (
             <Button
               variant="primary"
-              size="small"
+              size="medium"
               leadingIcon={RiAddLine}
               onClick={openCreateModal}
+              className="rounded-xl px-4"
             >
-              Add
+              Add project
             </Button>
           )}
         </div>
@@ -454,263 +468,27 @@ export function ProjectsPanel({
       </div>
 
       {filteredProjects.length === 0 ? (
-        <div className="rounded-2xl border border-separator-border bg-background-primary-default p-8 text-center text-body-regular text-text-tertiary">
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-10 text-center text-body-regular text-text-tertiary">
           No projects match your current filter.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {filteredProjects.map((project) => {
-            const leadCount = leads.filter(
-              (l) => l.project.toLowerCase() === project.name.toLowerCase(),
-            ).length;
+        <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-2">
+          {filteredProjects.map((project, idx) => {
+            const leadCount = leadCountByProject.get(project.name.trim().toLowerCase()) ?? 0;
 
             return (
-              <article
+              <ProjectCard
                 key={project.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-separator-border bg-background-primary-default p-4"
-              >
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-status-blue-background/30 text-status-blue-text">
-                        <RiBuilding2Line className="size-5" aria-hidden />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-body-medium text-text-primary">
-                            {project.name}
-                          </h3>
-                          <Chip variant="bold" color={STATUS_COLOR[project.status]}>
-                            {project.status}
-                          </Chip>
-                          {project.shortCode && (
-                            <Chip variant="subtle" color="blue">
-                              <span dir="ltr">{project.shortCode}</span>
-                            </Chip>
-                          )}
-                          <Chip variant="subtle" color="neutral">
-                            {`${leadCount} ${leadCount === 1 ? "Lead" : "Leads"}`}
-                          </Chip>
-                        </div>
-                        <p className="mt-0.5 flex items-center gap-1 text-caption-1-regular text-text-tertiary">
-                          <RiMapPinLine className="size-3.5 shrink-0" aria-hidden />
-                          <span>{project.location}</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        leadingIcon={RiFileCopyLine}
-                        onClick={() => handleCopyPitch(project)}
-                        title="Copy project details for WhatsApp/call"
-                      >
-                        Copy
-                      </Button>
-                      {isAdmin && (
-                        <>
-                          <Button
-                            variant="secondary"
-                            size="small"
-                            iconOnly
-                            leadingIcon={RiEditLine}
-                            aria-label={`Edit ${project.name}`}
-                            title={`Edit ${project.name}`}
-                            onClick={() => openEditModal(project)}
-                          />
-                          <Button
-                            variant="secondary"
-                            size="small"
-                            iconOnly
-                            leadingIcon={RiDeleteBinLine}
-                            aria-label={`Delete ${project.name}`}
-                            title={`Delete ${project.name}`}
-                            onClick={() => onDeleteProject(project.id)}
-                          />
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Project Pictures Strip */}
-                  {project.images && project.images.length > 0 && (
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {project.images.map((src, idx) => (
-                        <button
-                          key={`${project.id}-img-${idx}`}
-                          type="button"
-                          onClick={() =>
-                            setPreviewAsset({
-                              title: `${project.name} — Photo ${idx + 1}`,
-                              url: src,
-                            })
-                          }
-                          className="group relative h-24 w-36 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-separator-border bg-background-secondary-default transition-colors hover:border-border-button-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-                        >
-                          <img
-                            src={src}
-                            alt={`${project.name} photo ${idx + 1}`}
-                            width={144}
-                            height={96}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Quick Resource Actions: Google Map, Brochure, Layout Plan */}
-                  {(project.googleMapUrl || project.brochureUrl || project.layoutPlanUrl) && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {project.googleMapUrl && (
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          leadingIcon={RiMapPinLine}
-                          trailingIcon={RiExternalLinkLine}
-                          onClick={() => {
-                            const mapUrl = project.googleMapUrl?.trim() ?? "";
-                            if (/^https?:\/\//i.test(mapUrl)) {
-                              window.open(mapUrl, "_blank", "noopener,noreferrer");
-                            } else {
-                              toast.error("Invalid map link", {
-                                description: "Only http:// or https:// map URLs can be opened.",
-                              });
-                            }
-                          }}
-                        >
-                          Map
-                        </Button>
-                      )}
-                      {project.brochureUrl && (
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          leadingIcon={RiFileTextLine}
-                          trailingIcon={
-                            project.brochureUrl.startsWith("data:")
-                              ? RiDownloadLine
-                              : RiExternalLinkLine
-                          }
-                          onClick={() =>
-                            openDocument(
-                              `${project.name} Brochure`,
-                              project.brochureUrl!,
-                              project.brochureName,
-                            )
-                          }
-                        >
-                          Brochure
-                        </Button>
-                      )}
-                      {project.layoutPlanUrl && (
-                        <Button
-                          variant="secondary"
-                          size="small"
-                          leadingIcon={RiLayoutGridLine}
-                          trailingIcon={
-                            isImageUrl(project.layoutPlanUrl)
-                              ? undefined
-                              : project.layoutPlanUrl.startsWith("data:")
-                                ? RiDownloadLine
-                                : RiExternalLinkLine
-                          }
-                          onClick={() =>
-                            openDocument(
-                              `${project.name} Layout Plan`,
-                              project.layoutPlanUrl!,
-                              project.layoutPlanName,
-                            )
-                          }
-                        >
-                          Layout Plan
-                        </Button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-separator-border bg-background-secondary-default p-2.5 sm:grid-cols-3">
-                    <div>
-                      <p className="text-caption-1-regular text-text-tertiary">
-                        Available Plots
-                      </p>
-                      <p className="text-body-medium text-text-primary">
-                        {project.availablePlots} / {project.totalPlots}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-caption-1-regular text-text-tertiary">
-                        Base Rate
-                      </p>
-                      <p className="text-body-medium text-text-primary">
-                        {project.pricePerSqFt}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-caption-1-regular text-text-tertiary">
-                        RERA ID
-                      </p>
-                      <p
-                        dir="ltr"
-                        title={project.reraNumber}
-                        className="flex items-center gap-1 truncate text-caption-1-medium text-text-primary"
-                      >
-                        <RiShieldCheckLine className="size-3.5 shrink-0 text-status-lime-text" aria-hidden />
-                        <span className="truncate">{project.reraNumber}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-caption-1-medium text-text-secondary">
-                      Plot Dimensions
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {project.plotSizes.map((size) => (
-                        <Chip key={size} variant="subtle" color="cyan">
-                          {size}
-                        </Chip>
-                      ))}
-                    </div>
-                  </div>
-
-                  {project.nearbyLocations.length > 0 && (
-                    <div className="flex flex-col gap-1.5">
-                      <p className="text-caption-1-medium text-text-secondary">
-                        Nearby Locations
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {project.nearbyLocations.map((loc) => (
-                          <Chip key={loc} variant="subtle" color="purple">
-                            {loc}
-                          </Chip>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-caption-1-medium text-text-secondary">
-                      Amenities
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {project.amenities.map((item) => (
-                        <Chip key={item} variant="subtle" color="neutral">
-                          {item}
-                        </Chip>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-separator-border bg-background-secondary-default/70 px-3 py-2 text-caption-1-regular text-text-secondary">
-                  <span className="text-caption-1-semibold text-text-primary">Quick Pitch: </span>
-                  {project.highlights}
-                </div>
-              </article>
+                project={project}
+                leadCount={leadCount}
+                isAdmin={isAdmin}
+                priorityHero={idx < 2}
+                onCopyPitch={handleCopyPitch}
+                onEdit={isAdmin ? openEditModal : undefined}
+                onDelete={isAdmin ? () => setProjectToDelete(project) : undefined}
+                onOpenDocument={openDocument}
+                onPreviewImage={(title, url) => setPreviewAsset({ title, url })}
+              />
             );
           })}
         </div>
@@ -854,11 +632,12 @@ export function ProjectsPanel({
                     <RiImageAddLine className="size-4 text-foreground-icon-secondary" aria-hidden />
                     <span>Project Pictures</span>
                   </span>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+                  <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                     <RiUpload2Line className="size-3.5" aria-hidden />
                     <span>Upload</span>
                     <input
                       type="file"
+                      aria-label="Upload project photos"
                       accept="image/*"
                       multiple
                       onChange={handleImageFiles}
@@ -878,7 +657,7 @@ export function ProjectsPanel({
                   />
                   <Button
                     variant="secondary"
-                    size="small"
+                    size="medium"
                     onClick={handleAddImageUrl}
                     disabled={!form.imageUrlInput.trim()}
                   >
@@ -890,9 +669,10 @@ export function ProjectsPanel({
                   <div className="flex flex-wrap gap-2 pt-1">
                     {form.images.map((src, idx) => (
                       <div
-                        key={`form-img-${idx}`}
+                        key={`${src.slice(0, 64)}-${idx}`}
                         className="relative h-16 w-24 overflow-hidden rounded-xl border border-separator-border"
                       >
+                        {/* eslint-disable-next-line @next/next/no-img-element -- Arbitrary admin-uploaded/external preview URL */}
                         <img
                           src={src}
                           alt={`Upload ${idx + 1}`}
@@ -909,7 +689,7 @@ export function ProjectsPanel({
                               images: prev.images.filter((_, i) => i !== idx),
                             }))
                           }
-                          className="absolute end-1 top-1 flex size-5 cursor-pointer items-center justify-center rounded-full bg-background-primary-default/90 text-text-primary shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                          className="absolute end-1 top-1 flex size-6 cursor-pointer items-center justify-center rounded-full bg-background-primary-default/90 text-text-primary shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                         >
                           <RiCloseLine className="size-3.5" aria-hidden />
                         </button>
@@ -934,29 +714,51 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Brochure (URL or PDF/Image)
                     </span>
-                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+                    <label className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input
                         type="file"
+                        aria-label="Upload brochure file"
                         accept=".pdf,image/*"
                         onChange={(e) => handleDocUpload(e, "brochure")}
                         className="sr-only"
                       />
                     </label>
                   </div>
-                  <Input
-                    aria-label="Brochure URL"
-                    placeholder="https://… or uploaded file"
-                    value={form.brochureName || form.brochureUrl}
-                    onChange={(v) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        brochureUrl: v,
-                        brochureName: "",
-                      }))
-                    }
-                  />
+                  {form.brochureName ? (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-separator-border bg-background-secondary-default px-2.5 py-1.5">
+                      <span className="truncate text-caption-1-medium text-text-primary">
+                        {form.brochureName}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Clear uploaded brochure"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            brochureUrl: "",
+                            brochureName: "",
+                          }))
+                        }
+                        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                      >
+                        <RiCloseLine className="size-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <Input
+                      aria-label="Brochure URL"
+                      placeholder="https://…"
+                      value={form.brochureUrl}
+                      onChange={(v) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          brochureUrl: v,
+                        }))
+                      }
+                    />
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1.5 rounded-2xl border border-separator-border bg-background-primary-default p-3">
@@ -964,29 +766,51 @@ export function ProjectsPanel({
                     <span className="text-caption-1-medium text-text-primary">
                       Layout Plan (URL or Image/PDF)
                     </span>
-                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-0.5 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
+                    <label className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-primary hover:bg-background-secondary-hover focus-within:ring-2 focus-within:ring-border-focus-ring">
                       <RiUpload2Line className="size-3.5" aria-hidden />
                       <span>Upload</span>
                       <input
                         type="file"
+                        aria-label="Upload layout plan file"
                         accept="image/*,.pdf"
                         onChange={(e) => handleDocUpload(e, "layout")}
                         className="sr-only"
                       />
                     </label>
                   </div>
-                  <Input
-                    aria-label="Layout Plan URL"
-                    placeholder="https://… or uploaded file"
-                    value={form.layoutPlanName || form.layoutPlanUrl}
-                    onChange={(v) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        layoutPlanUrl: v,
-                        layoutPlanName: "",
-                      }))
-                    }
-                  />
+                  {form.layoutPlanName ? (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-separator-border bg-background-secondary-default px-2.5 py-1.5">
+                      <span className="truncate text-caption-1-medium text-text-primary">
+                        {form.layoutPlanName}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Clear uploaded layout plan"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            layoutPlanUrl: "",
+                            layoutPlanName: "",
+                          }))
+                        }
+                        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary hover:bg-background-tertiary-default hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                      >
+                        <RiCloseLine className="size-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <Input
+                      aria-label="Layout Plan URL"
+                      placeholder="https://…"
+                      value={form.layoutPlanUrl}
+                      onChange={(v) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          layoutPlanUrl: v,
+                        }))
+                      }
+                    />
+                  )}
                 </div>
               </div>
 
@@ -999,7 +823,7 @@ export function ProjectsPanel({
               />
 
               {formError && (
-                <p className="text-caption-1-medium text-text-error-primary">
+                <p role="alert" className="text-caption-1-medium text-text-error-primary">
                   {formError}
                 </p>
               )}
@@ -1025,6 +849,25 @@ export function ProjectsPanel({
         )}
       </Modal>
 
+      {/* Confirm Delete Project Dialog */}
+      <AlertDialog
+        isOpen={Boolean(projectToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setProjectToDelete(null);
+        }}
+        title={projectToDelete ? `Delete ${projectToDelete.name}?` : "Delete project?"}
+        description="This permanently removes the project from the directory. Existing leads linked to this project are not deleted."
+        confirmLabel="Delete project"
+        cancelLabel="Cancel"
+        pendingLabel="Deleting…"
+        onConfirm={async () => {
+          if (!projectToDelete) return;
+          const id = projectToDelete.id;
+          await onDeleteProject(id);
+          setProjectToDelete(null);
+        }}
+      />
+
       {/* Lightbox Modal for Project Photos & Image Layout Plans */}
       <Modal
         isOpen={Boolean(previewAsset)}
@@ -1039,11 +882,14 @@ export function ProjectsPanel({
             <ModalHeader title={previewAsset?.title ?? "Preview"} />
             <ModalBody className="flex items-center justify-center">
               {previewAsset && (
-                <img
-                  src={previewAsset.url}
-                  alt={previewAsset.title}
-                  className="max-h-[70vh] w-auto rounded-xl object-contain"
-                />
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Arbitrary admin-uploaded/external asset preview */}
+                  <img
+                    src={previewAsset.url}
+                    alt={previewAsset.title}
+                    className="max-h-[70vh] w-auto rounded-xl object-contain"
+                  />
+                </>
               )}
             </ModalBody>
             <ModalFooter>
