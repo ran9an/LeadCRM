@@ -8,7 +8,6 @@ import {
   RiMore2Fill,
   RiPhoneLine,
   RiRefreshLine,
-  RiRepeatLine,
   RiWhatsappLine,
 } from "@remixicon/react";
 import {
@@ -189,28 +188,7 @@ export function LeadsTableCard({
             (lead.campaignId ? `Campaign ${lead.campaignId}` : "");
           return (
             <div className="flex flex-col items-start gap-0.5">
-              <div className="flex flex-wrap items-center gap-1">
-                <SourceChip source={lead.source} />
-                {(lead.repeatCount ?? 0) > 0 && (
-                  <Chip
-                    variant="caption"
-                    color="orange"
-                    className="gap-1 tabular-nums"
-                    title={
-                      lead.previousSources && lead.previousSources.length > 0
-                        ? `Repeat lead (${lead.repeatCount} repeat ${lead.repeatCount === 1 ? "inquiry" : "inquiries"}). Earlier sources: ${lead.previousSources.join(", ")}`
-                        : `Repeat lead (${lead.repeatCount} repeat ${lead.repeatCount === 1 ? "inquiry" : "inquiries"})`
-                    }
-                  >
-                    <RiRepeatLine className="size-3 shrink-0" aria-hidden />
-                    <span>
-                      {(lead.repeatCount ?? 0) > 1
-                        ? `Repeat ×${(lead.repeatCount ?? 0) + 1}`
-                        : "Repeat"}
-                    </span>
-                  </Chip>
-                )}
-              </div>
+              <SourceChip source={lead.source} />
               {attrSubtitle && (
                 <span
                   title={[
