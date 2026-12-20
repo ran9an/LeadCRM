@@ -90,8 +90,8 @@ function matchHeader(header: string): string {
   if (["source", "leadsource", "channel"].includes(h)) return "source";
   if (["stage", "status"].includes(h)) return "stage";
   if (["qualification", "qual", "priority", "tag"].includes(h)) return "qualification";
-  if (["assignedrep", "rep", "assignedto", "owner", "salesrep"].includes(h)) return "assignedRep";
-  if (["notes", "remarks", "comment", "comments"].includes(h)) return "notes";
+  if (["assignedrep", "assigned", "rep", "assignedto", "owner", "salesrep"].includes(h)) return "assignedRep";
+  if (["notes", "note", "remarks", "remark", "comment", "comments"].includes(h)) return "notes";
   return "";
 }
 
@@ -164,7 +164,7 @@ export function LeadImportModal({
       });
 
       const name = record.name?.trim() ?? "";
-      const phone = record.phone?.trim() ?? "";
+      const phone = (record.phone ?? "").replace(/^p:\s*/i, "").trim();
       const normPhone = normalizePhoneDigits(phone);
 
       if (!name || normPhone.length < 7) {
@@ -260,7 +260,17 @@ export function LeadImportModal({
     setImporting(true);
     setError(null);
     try {
-      await onImport(parsedPreview.ready);
+      // Regenerate guaranteed-unique lead IDs at submit time to prevent leads_pkey collisions
+      const usedIds = new Set(existingLeads.map((l) => l.id));
+      const freshLeads = parsedPreview.ready.map((lead, i) => {
+        let id = generateLeadId(i);
+        while (usedIds.has(id)) {
+          id = generateLeadId(i + Math.floor(Math.random() * 1000));
+        }
+        usedIds.add(id);
+        return { ...lead, id };
+      });
+      await onImport(freshLeads);
       setRawText("");
       close();
     } catch (err) {

@@ -353,13 +353,16 @@ export function normalizePhoneDigits(phone: string): string {
   return phone.replace(/\D/g, "").slice(-10);
 }
 
+let leadIdSeq = 0;
+
 export function generateLeadId(index?: number): string {
   const stamp = Date.now().toString().slice(-6);
-  const tail =
+  const seq =
     index !== undefined
-      ? String(index % 100).padStart(2, "0")
-      : String(Math.floor(10 + Math.random() * 89));
-  return `LD-${stamp}${tail}`;
+      ? String(Math.abs(Math.floor(index)) % 10000).padStart(4, "0")
+      : String((leadIdSeq = (leadIdSeq + 1) % 10000)).padStart(4, "0");
+  const rand = String(Math.floor(10 + Math.random() * 89));
+  return `LD-${stamp}${seq}${rand}`;
 }
 
 export function matchesLeadQuery(lead: Lead, rawQuery: string): boolean {

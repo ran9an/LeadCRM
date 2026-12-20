@@ -807,26 +807,43 @@ export function useCrmRealtime() {
   const importLeads = async (importedLeads: Lead[]) => {
     if (importedLeads.length === 0) return;
     const supabase = getSupabaseBrowserClient();
-    const dbRows = importedLeads.map(mapLeadToDb);
-    const { error } = await supabase.from("leads").insert(dbRows);
-    if (error) {
-      throw new Error(error.message);
+    const BATCH_SIZE = 100;
+    const insertedLeads: Lead[] = [];
+
+    for (let i = 0; i < importedLeads.length; i += BATCH_SIZE) {
+      const chunk = importedLeads.slice(i, i + BATCH_SIZE);
+      const dbRows = chunk.map(mapLeadToDb);
+      const { error } = await supabase.from("leads").insert(dbRows);
+      if (error) {
+        if (insertedLeads.length > 0) {
+          setLeads((prev) => [...insertedLeads, ...prev]);
+        }
+        throw new Error(
+          insertedLeads.length > 0
+            ? `${error.message} (${insertedLeads.length} leads were already imported before this error.)`
+            : error.message,
+        );
+      }
+      insertedLeads.push(...chunk);
     }
 
-    setLeads((prev) => [...importedLeads, ...prev]);
+    setLeads((prev) => [...insertedLeads, ...prev]);
 
     const actor = currentUserRef.current;
-    const activityRows = importedLeads.map((lead) => ({
-      lead_id: lead.id,
-      actor_id: actor?.id ?? null,
-      actor_name: actor?.name ?? "Admin",
-      action_type: "imported",
-      summary: `Imported from Google Sheets / CSV (${lead.source})`,
-    }));
-    await supabase.from("lead_activities").insert(activityRows);
+    for (let i = 0; i < insertedLeads.length; i += BATCH_SIZE) {
+      const chunk = insertedLeads.slice(i, i + BATCH_SIZE);
+      const activityRows = chunk.map((lead) => ({
+        lead_id: lead.id,
+        actor_id: actor?.id ?? null,
+        actor_name: actor?.name ?? "Admin",
+        action_type: "imported",
+        summary: `Imported from Google Sheets / CSV (${lead.source})`,
+      }));
+      await supabase.from("lead_activities").insert(activityRows);
+    }
 
     toast.success("Leads imported", {
-      description: `${importedLeads.length} real leads added and synced.`,
+      description: `${insertedLeads.length} real leads added and synced.`,
     });
   };
 
