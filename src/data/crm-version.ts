@@ -8,10 +8,57 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.4.0";
-export const CRM_RELEASE_DATE = "Dec 20, 2026";
+export const CRM_VERSION = "v2.5.0";
+export const CRM_RELEASE_DATE = "Dec 22, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.5.0",
+    date: "Dec 22, 2026",
+    title: "Plot Projects Redesign, 4-Tab Project Form & Sales Reps V2",
+    highlights: [
+      {
+        type: "new",
+        text: "Redesigned Plot Projects directory and ProjectCard with hero image banners, status/lead-count overlay pills, key facts panel with availability bar, cyan plot-dimension tiles with indicative ₹ L/Cr pricing, purple nearby landmark rows, sentence-cased amenities, and pinned Brochure/Layout Plan/Copy/Edit/Delete footer.",
+      },
+      {
+        type: "new",
+        text: "Revamped Add/Edit Project modal into a modular 4-tab form (Basics, Pricing & plots, Nearby & amenities, Media & docs) with live pricing tile preview, chip/tag builders, cover photo selection, and cross-tab validation.",
+      },
+      {
+        type: "new",
+        text: "Redesigned Sales Representatives (#reps) page to V2 layout using BoardUI StatCards (Active reps, Unassigned, Hot / qualified, Booked), ARIA table with load bars, Auto-assign & Workload by rep right rail, mobile compact list, and bottom RepDetailSheet with focus restoration.",
+      },
+      {
+        type: "improved",
+        text: "Added AlertDialog delete confirmation on projects, client-side rep search and underline status tabs, filename-safe document inputs, and consistent uniform action pill alignment across breakpoints.",
+      },
+      {
+        type: "improved",
+        text: "Removed duplicate Unassigned leads card from the #reps sidebar and duplicate page title strip on #reps, keeping the Overview compact leaderboard intact.",
+      },
+      {
+        type: "fixed",
+        text: "Prevented duplicate key errors (leads_pkey) during bulk CSV import with unique ID generation, header aliases, phone prefix cleanup, and batched 100-row Supabase inserts.",
+      },
+      {
+        type: "fixed",
+        text: "Shown Repeat lead badge only inside LeadDetailDrawer instead of repeating it in the Leads table rows.",
+      },
+      {
+        type: "fixed",
+        text: "Fixed dark-mode OFF toggle switch track contrast (bg-border-button-default) and Tailwind v4 responsive layer ordering on the #reps right rail and table columns.",
+      },
+      {
+        type: "fixed",
+        text: "Hardened project URL/data-URI validation, parenthesized plot-size splitting, base-rate/RERA/nearby-location parsers, stale hero error reset, and disabled document tooltips.",
+      },
+      {
+        type: "fixed",
+        text: "Patched Next.js security vulnerabilities (upgraded next to 16.5.2).",
+      },
+    ],
+  },
   {
     version: "v2.4.0",
     date: "Dec 20, 2026",
