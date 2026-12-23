@@ -8,10 +8,29 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.5.1";
+export const CRM_VERSION = "v2.5.2";
 export const CRM_RELEASE_DATE = "Dec 23, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.5.2",
+    date: "Dec 23, 2026",
+    title: "Branded GitHub Hero Cover & Showcase README",
+    highlights: [
+      {
+        type: "new",
+        text: "Added branded GitHub hero cover (docs/assets/hero-cover.png) featuring multi-screen light, dark, project, editor, and mobile CRM mockups.",
+      },
+      {
+        type: "new",
+        text: "Added Plot Projects and Sales Reps V2 showcase gallery images (showcase-projects.png, showcase-reps.png) embedded in README.md.",
+      },
+      {
+        type: "improved",
+        text: "Refreshed README.md with updated v2.5.2 badges, Junk qualification, Meta CAPI architecture, and current project module structure.",
+      },
+    ],
+  },
   {
     version: "v2.5.1",
     date: "Dec 23, 2026",

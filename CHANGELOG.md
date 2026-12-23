@@ -8,6 +8,19 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.5.2] — 2026-12-23
+
+**Branded GitHub Hero Cover & Showcase README**
+
+### Added (New)
+- Branded GitHub hero cover (`docs/assets/hero-cover.png`, `1600×860`) showcasing the Aloka Developers brand mark, key metrics, and 5 real layered CRM screens (Sales Reps V2 Light & Dark, Plot Projects Directory, 4-Tab Editor, and Mobile Bottom Sheet).
+- Product showcase gallery images: `docs/assets/showcase-projects.png` and `docs/assets/showcase-reps.png`.
+
+### Changed (Updated)
+- Refreshed `README.md` with the hero cover banner, showcase gallery, updated badges (`v2.5.2`, `Next.js 16.5.2`), `Junk` qualification, Meta CAPI architecture diagram, and current file tree.
+
+---
+
 ## [v2.5.1] — 2026-12-23
 
 **Junk Qualification, Call Outcome Cleanup & DisqualifiedLead CAPI Sync**
