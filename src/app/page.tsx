@@ -217,7 +217,7 @@ export default function SalesRepCrmPage() {
     ) {
       setSourceFilter(urlSource as LeadSource);
     }
-    if (urlQual && ["Hot", "Warm", "Cold", "Pending"].includes(urlQual)) {
+    if (urlQual && ["Hot", "Warm", "Cold", "Junk", "Pending"].includes(urlQual)) {
       setQualFilter(urlQual as QualificationStatus);
     }
     if (urlProject) {

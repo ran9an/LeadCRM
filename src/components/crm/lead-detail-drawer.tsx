@@ -61,7 +61,13 @@ const STAGES: LeadStage[] = [
   "Booked",
   "Not Interested",
 ];
-const QUALIFICATIONS: QualificationStatus[] = ["Hot", "Warm", "Cold", "Pending"];
+const QUALIFICATIONS: QualificationStatus[] = [
+  "Hot",
+  "Warm",
+  "Cold",
+  "Junk",
+  "Pending",
+];
 const PLOT_SIZES: PlotSizePref[] = [
   "30×40 (1200 sq.ft)",
   "30×45 (1350 sq.ft)",
@@ -385,7 +391,9 @@ export function LeadDetailDrawer({
     .join(", ");
   const waTarget = waNumber(draft.phone);
   const showDisqualifiedReason =
-    draft.stage === "Not Interested" || draft.callOutcome === "Not Interested";
+    draft.stage === "Not Interested" ||
+    draft.callOutcome === "Not Interested" ||
+    draft.qualification === "Junk";
 
   const latestActivityIso = activities.reduce<string>(
     (latest, act) =>
@@ -441,14 +449,6 @@ export function LeadDetailDrawer({
     ) {
       set("stage", "Contacted");
       setAutoStageNote("Lead stage moved to Contacted.");
-      return;
-    }
-    if (
-      next === "Negotiation / Token Discussed" &&
-      draft.qualification === "Pending"
-    ) {
-      set("qualification", "Hot");
-      setAutoStageNote("Qualification updated to Hot.");
       return;
     }
     if (next === "Invalid / Wrong Number" || next === "Broker / Non-Buyer") {
@@ -1017,7 +1017,13 @@ export function LeadDetailDrawer({
               {showDisqualifiedReason && (
                 <div className="flex flex-col gap-2.5 rounded-xl border border-separator-border bg-background-secondary-default p-3">
                   <Select
-                    label="Not Interested Reason"
+                    label={
+                      draft.qualification === "Junk" &&
+                      draft.stage !== "Not Interested" &&
+                      draft.callOutcome !== "Not Interested"
+                        ? "Junk / Not Interested Reason"
+                        : "Not Interested Reason"
+                    }
                     placeholder="Select exact reason..."
                     selectedKey={draft.notInterestedOption || null}
                     onSelectionChange={(key) => {

@@ -21,7 +21,7 @@ export type LeadSource =
   | "WhatsApp"
   | "Referral";
 
-export type QualificationStatus = "Hot" | "Warm" | "Cold" | "Pending";
+export type QualificationStatus = "Hot" | "Warm" | "Cold" | "Junk" | "Pending";
 
 export type PlotProject = string;
 
@@ -138,7 +138,6 @@ export type CallDisposition =
   | "Detailed Discussion"
   | "Details / Brochure Shared"
   | "Site Visit Confirmed"
-  | "Negotiation / Token Discussed"
   | "Callback Requested"
   | "Ringing / No Answer"
   | "Busy / Call Disconnected"
@@ -153,7 +152,6 @@ export const CALL_DISPOSITIONS: CallDisposition[] = [
   "Detailed Discussion",
   "Details / Brochure Shared",
   "Site Visit Confirmed",
-  "Negotiation / Token Discussed",
   "Callback Requested",
   "Ringing / No Answer",
   "Busy / Call Disconnected",
@@ -480,6 +478,7 @@ export const QUALIFICATION_CONFIG: Record<
   Hot: { label: "Hot", chipColor: "rose" },
   Warm: { label: "Warm", chipColor: "orange" },
   Cold: { label: "Cold", chipColor: "cyan" },
+  Junk: { label: "Junk", chipColor: "purple" },
   Pending: { label: "Pending", chipColor: "neutral" },
 };
 

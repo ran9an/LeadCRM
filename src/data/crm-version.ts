@@ -8,10 +8,33 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.5.0";
-export const CRM_RELEASE_DATE = "Dec 22, 2026";
+export const CRM_VERSION = "v2.5.1";
+export const CRM_RELEASE_DATE = "Dec 23, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.5.1",
+    date: "Dec 23, 2026",
+    title: "Junk Qualification, Call Outcome Cleanup & DisqualifiedLead CAPI Sync",
+    highlights: [
+      {
+        type: "new",
+        text: "Added Junk to Lead Qualification in exact order: Hot, Warm, Cold, Junk, Pending (synced across Lead Detail Drawer, Filters, New Lead modal, CSV import, and URL params).",
+      },
+      {
+        type: "improved",
+        text: "Selecting Junk in the Lead Detail Drawer displays the Junk / Not Interested Reason selector with preset reasons and custom Other pain-point input.",
+      },
+      {
+        type: "improved",
+        text: "Meta CAPI DisqualifiedLead now fires on transitions into either stage Not Interested or qualification Junk without double-firing, passing Junk as fallback disqualification_reason.",
+      },
+      {
+        type: "fixed",
+        text: "Removed Negotiation / Token Discussed from Last Call Outcome options and cleaned up its auto-qualification branch.",
+      },
+    ],
+  },
   {
     version: "v2.5.0",
     date: "Dec 22, 2026",

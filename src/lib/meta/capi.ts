@@ -196,8 +196,11 @@ export function resolveEventsForLeadUpdate(
     events.push("Purchase");
   }
 
-  const movedToDisqualified =
-    updated.stage === "Not Interested" && previous?.stage !== "Not Interested";
+  const isNowDisqualified =
+    updated.stage === "Not Interested" || updated.qualification === "Junk";
+  const wasDisqualified =
+    previous?.stage === "Not Interested" || previous?.qualification === "Junk";
+  const movedToDisqualified = isNowDisqualified && !wasDisqualified;
   if (movedToDisqualified && toggles.sendDisqualifiedOnNotInterested) {
     events.push("DisqualifiedLead");
   }
@@ -427,7 +430,9 @@ export async function dispatchMetaCapiEvent(
       lead.notInterestedReason?.trim() ||
       (lead.lastCallOutcome !== "Not Called Yet"
         ? lead.lastCallOutcome
-        : "Not Interested");
+        : lead.qualification === "Junk"
+          ? "Junk"
+          : "Not Interested");
   }
 
   const eventPayload: Record<string, unknown> = {

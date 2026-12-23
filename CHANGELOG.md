@@ -8,6 +8,22 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.5.1] — 2026-12-23
+
+**Junk Qualification, Call Outcome Cleanup & DisqualifiedLead CAPI Sync**
+
+### Added (New)
+- Added **`Junk`** to `QualificationStatus` in exact order: **`Hot`, `Warm`, `Cold`, `Junk`, `Pending`** (`purple` semantic badge), synced across Lead Detail Drawer, Unified Filter Drawer, New Lead Modal, CSV Import validation, and URL query params.
+
+### Changed (Updated)
+- Selecting **`Junk`** in the Lead Detail Drawer now opens the **Junk / Not Interested Reason** picker (preset reasons + `"Other"` custom pain-point input) and saves to `not_interested_reason`.
+- Updated Meta CAPI `DisqualifiedLead` trigger (`src/lib/meta/capi.ts`) to fire when a lead transitions into **either** `stage === "Not Interested"` **or** `qualification === "Junk"` (deduplicated so switching between the two does not double-fire), with `"Junk"` as fallback `disqualification_reason`.
+
+### Fixed
+- Removed **`Negotiation / Token Discussed`** from `CallDisposition` / `CALL_DISPOSITIONS` and removed its dead auto-qualification branch (`0` existing DB rows used it).
+
+---
+
 ## [v2.5.0] — 2026-12-22
 
 **Plot Projects Redesign, 4-Tab Project Form & Sales Reps V2**

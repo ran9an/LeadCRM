@@ -50,7 +50,7 @@ const VALID_STAGES: LeadStage[] = [
   "Not Interested",
 ];
 
-const VALID_QUAL: QualificationStatus[] = ["Hot", "Warm", "Cold", "Pending"];
+const VALID_QUAL: QualificationStatus[] = ["Hot", "Warm", "Cold", "Junk", "Pending"];
 
 function parseTabularLine(line: string, delimiter: "\t" | ","): string[] {
   if (delimiter === "\t") {

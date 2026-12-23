@@ -40,7 +40,7 @@ const PLOT_SIZES: PlotSizePref[] = [
   "50×80 (4000 sq.ft)",
   "Corner Plot",
 ];
-const QUALIFICATIONS: QualificationStatus[] = ["Hot", "Warm", "Cold", "Pending"];
+const QUALIFICATIONS: QualificationStatus[] = ["Hot", "Warm", "Cold", "Junk", "Pending"];
 
 export function NewLeadModal({
   isOpen,

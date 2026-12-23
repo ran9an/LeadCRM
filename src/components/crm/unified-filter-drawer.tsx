@@ -62,6 +62,7 @@ const QUALIFICATIONS: ("All" | QualificationStatus)[] = [
   "Hot",
   "Warm",
   "Cold",
+  "Junk",
   "Pending",
 ];
 
