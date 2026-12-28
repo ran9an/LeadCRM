@@ -799,6 +799,29 @@ input[type="search"]::-webkit-search-cancel-button {
   will-change: background-position;
 }
 
+/* Aloka branded login screen surfaces & autofill alignment */
+.login-backdrop {
+  background-image: var(--gradient-login-backdrop);
+}
+.login-hero-surface {
+  background-image: var(--gradient-login-hero);
+}
+.login-panel-surface {
+  background-image: var(--gradient-login-panel);
+}
+.login-villa-mask {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 32%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 32%, #000 100%);
+}
+.login-input:-webkit-autofill,
+.login-input:-webkit-autofill:hover,
+.login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-login-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--color-login-input-bg) inset;
+  caret-color: var(--color-login-text-primary);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 /* Star sparkle: scale + fade in, settle, and vanish; per-star duration and
  * stagger come in via inline animation-duration/-delay. */
 @keyframes bui-agent-thinking-star {

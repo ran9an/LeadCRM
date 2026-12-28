@@ -423,6 +423,42 @@
   --gradient-button-danger-hover:     linear-gradient(180deg, var(--color-red-400) 0%, var(--color-red-500) 100%);
   --gradient-button-danger-active:    linear-gradient(180deg, var(--color-red-600) 0%, var(--color-red-700) 100%);
   --gradient-button-danger-disabled:  linear-gradient(180deg, var(--color-red-100) 0%, var(--color-red-200) 100%);
+
+  /* Login screen — Aloka branded royal-blue & dark-navy split surface.
+   * Deliberately constant across light/dark themes so the entry screen keeps
+   * its intended high-contrast architectural aesthetic. */
+  --color-login-panel:             #061130;
+  --color-login-panel-border:      rgb(255 255 255 / 0.22);
+  --color-login-input-bg:          #121f42;
+  --color-login-input-bg-hover:    #16264f;
+  --color-login-input-border:      rgb(148 163 184 / 0.28);
+  --color-login-input-border-hover: rgb(148 163 184 / 0.45);
+  --color-login-text-primary:      #f8fafc;
+  --color-login-text-secondary:    #cbd5e1;
+  --color-login-text-label:        #f1f5f9;
+  --color-login-text-placeholder:  #94a3b8;
+  --color-login-text-muted:        #94a3b8;
+  --color-login-icon:              #cbd5e1;
+  --color-login-divider:           rgb(148 163 184 / 0.22);
+  --color-login-error-bg:          rgb(239 68 68 / 0.14);
+  --color-login-error-border:      rgb(248 113 113 / 0.45);
+  --color-login-error-text:        #fecaca;
+  --color-login-error-asterisk:    #f87171;
+  --gradient-login-backdrop:
+    radial-gradient(ellipse 72% 48% at 50% 0%, rgb(130 182 255 / 0.65) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 42% at 50% 100%, rgb(19 110 254 / 0.72) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 60% at 10% 15%, rgb(19 118 247 / 0.85) 0%, transparent 60%),
+    linear-gradient(155deg, #0b4fd6 0%, #033199 48%, #011457 100%);
+  --gradient-login-hero:
+    radial-gradient(ellipse 95% 65% at 10% 12%, rgb(63 153 250 / 0.92) 0%, transparent 62%),
+    radial-gradient(ellipse 85% 65% at 92% 16%, rgb(145 197 254 / 0.88) 0%, transparent 58%),
+    linear-gradient(175deg, #1672f2 0%, #0e58d2 46%, #093ea8 78%, #052572 100%);
+  --gradient-login-panel:
+    radial-gradient(ellipse 90% 55% at 85% 0%, rgb(25 56 128 / 0.35) 0%, transparent 65%),
+    linear-gradient(180deg, #081538 0%, #040f2c 100%);
+  --shadow-login-card:
+    0 32px 80px -20px rgb(0 8 40 / 0.62),
+    0 12px 28px -8px rgb(0 8 40 / 0.42);
 }
 
 .dark {
@@ -837,6 +873,25 @@
   --color-chart-9-active: var(--color-chart-9-active);
   --color-chart-agents-bar:        var(--color-chart-agents-bar);
   --color-chart-agents-bar-active: var(--color-chart-agents-bar-active);
+
+  --color-login-panel:              var(--color-login-panel);
+  --color-login-panel-border:       var(--color-login-panel-border);
+  --color-login-input-bg:           var(--color-login-input-bg);
+  --color-login-input-bg-hover:     var(--color-login-input-bg-hover);
+  --color-login-input-border:       var(--color-login-input-border);
+  --color-login-input-border-hover: var(--color-login-input-border-hover);
+  --color-login-text-primary:       var(--color-login-text-primary);
+  --color-login-text-secondary:     var(--color-login-text-secondary);
+  --color-login-text-label:         var(--color-login-text-label);
+  --color-login-text-placeholder:   var(--color-login-text-placeholder);
+  --color-login-text-muted:         var(--color-login-text-muted);
+  --color-login-icon:               var(--color-login-icon);
+  --color-login-divider:            var(--color-login-divider);
+  --color-login-error-bg:           var(--color-login-error-bg);
+  --color-login-error-border:       var(--color-login-error-border);
+  --color-login-error-text:         var(--color-login-error-text);
+  --color-login-error-asterisk:     var(--color-login-error-asterisk);
+  --shadow-login-card:              var(--shadow-login-card);
 }
 
 /* ---------------------------------------------------------------------------
