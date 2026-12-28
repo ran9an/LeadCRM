@@ -8,10 +8,29 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.5.2";
-export const CRM_RELEASE_DATE = "Dec 23, 2026";
+export const CRM_VERSION = "v2.6.0";
+export const CRM_RELEASE_DATE = "Dec 28, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.6.0",
+    date: "Dec 28, 2026",
+    title: "Split-Panel Login Redesign & Mobile Header Cleanup",
+    highlights: [
+      {
+        type: "improved",
+        text: "Redesigned the sign-in screen with a split-panel layout featuring Aloka Developers hero imagery (merged from PR #2).",
+      },
+      {
+        type: "fixed",
+        text: "Refactored the top header bar on mobile viewports into a clean two-row layout so the menu icon, search field, and action buttons never stack or overlap.",
+      },
+      {
+        type: "improved",
+        text: "Removed the Live connection status chip from the CRM header for a cleaner, more compact toolbar.",
+      },
+    ],
+  },
   {
     version: "v2.5.2",
     date: "Dec 23, 2026",

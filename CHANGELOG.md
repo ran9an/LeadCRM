@@ -8,6 +8,19 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.6.0] — 2026-12-28
+
+**Split-Panel Login Redesign & Mobile Header Cleanup**
+
+### Changed (Updated)
+- Redesigned the sign-in screen with a split-panel layout featuring Aloka Developers hero imagery (`public/brand/aloka-login-villa.jpg`, `src/components/crm/sales-rep-sign-in.tsx`, merged from PR #2).
+- Removed the `Live` / `Syncing…` / `Offline` status chip from the CRM top bar header (`src/app/page.tsx`) for a cleaner toolbar.
+
+### Fixed
+- Fixed mobile top bar layout (`< 640px`) in `src/app/page.tsx` by separating the hamburger menu + search field row from the `Filter` / `Import` / `Add Lead` action row, preventing header controls from stacking over the menu icon.
+
+---
+
 ## [v2.5.2] — 2026-12-23
 
 **Branded GitHub Hero Cover & Showcase README**

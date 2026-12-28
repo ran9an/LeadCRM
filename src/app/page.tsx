@@ -22,7 +22,6 @@ import type { DashboardNavItem } from "@/components/application/dashboard/dashbo
 import { OrdersChartCard } from "@/components/application/dashboard/orders-chart-card";
 import { RevenueChartCard } from "@/components/application/dashboard/revenue-chart-card";
 import { StatCards, type Stat } from "@/components/application/dashboard/stat-cards";
-import { Chip } from "@/components/base/badges/chip";
 import { Button } from "@/components/base/buttons/button";
 import { Drawer } from "@/components/base/drawer/drawer";
 import { Skeleton } from "@/components/base/skeleton/skeleton";
@@ -101,7 +100,6 @@ export default function SalesRepCrmPage() {
   const {
     authReady,
     loadingData,
-    liveStatus,
     currentUser,
     salesReps,
     projects,
@@ -680,37 +678,21 @@ export default function SalesRepCrmPage() {
       {/* Main content */}
       <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-5 outline-none">
         {/* Top bar */}
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-secondary-default px-4 py-3 shadow-xs">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <header className="flex flex-col gap-2.5 rounded-2xl border border-separator-border bg-background-secondary-default px-3 py-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-3">
+          <div className="flex w-full min-w-0 items-center gap-2.5 sm:flex-1 sm:gap-3">
             <Button
               variant="secondary"
               iconOnly
               leadingIcon={RiMenuLine}
               size="small"
-              className="lg:hidden"
+              className="shrink-0 lg:hidden"
               aria-label="Open navigation menu"
               onClick={() => setMobileNavOpen(true)}
             />
             <LeadSearchBar leads={visibleLeads} onSelectLead={handleOpenLead} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Chip
-              variant="subtle"
-              color={
-                liveStatus === "live"
-                  ? "lime"
-                  : liveStatus === "connecting"
-                    ? "orange"
-                    : "neutral"
-              }
-            >
-              {liveStatus === "live"
-                ? "Live"
-                : liveStatus === "connecting"
-                  ? "Syncing…"
-                  : "Offline"}
-            </Chip>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:flex-nowrap">
             {(activeSection === "overview" ||
               activeSection === "leads" ||
               activeSection === "pipeline") && (
@@ -761,6 +743,7 @@ export default function SalesRepCrmPage() {
               size="small"
               leadingIcon={RiAddLine}
               title={isAdmin ? "Add and assign lead" : "Log walk-in or referral lead"}
+              className="ms-auto sm:ms-0"
               onClick={() => setNewLeadOpen(true)}
             >
               Add Lead
