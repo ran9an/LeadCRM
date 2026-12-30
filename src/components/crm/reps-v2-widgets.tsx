@@ -32,6 +32,7 @@ export function RepsStatStrip({
     activeCount,
     totalReps,
     inactiveCount,
+    roundRobinCount,
     unassignedCount,
     totalHotQualified,
     totalBooked,
@@ -45,8 +46,8 @@ export function RepsStatStrip({
       delta: `${activeCount} active`,
       deltaColor: activeCount > 0 ? "lime" : "neutral",
       tone: "blue",
-      caption: `${inactiveCount} paused`,
-      hint: "Sales representatives currently active and eligible for round-robin assignment.",
+      caption: `${roundRobinCount} in round-robin · ${inactiveCount} inactive`,
+      hint: "Sales representatives who can log in. Only Active reps with Round-Robin turned on receive auto-assigned leads.",
       onClick: onFilterActive,
     },
     {
@@ -123,10 +124,12 @@ export function RepsMobileSummary({ summary }: { summary: ComputedRepsSummary })
 export function AutoAssignMobileCard({
   enabled,
   disabled,
+  roundRobinCount,
   onToggle,
 }: {
   enabled: boolean;
   disabled: boolean;
+  roundRobinCount: number;
   onToggle: (next: boolean) => void;
 }) {
   return (
@@ -143,7 +146,7 @@ export function AutoAssignMobileCard({
             </Chip>
           </div>
           <p className="truncate text-caption-2-regular text-text-secondary">
-            Incoming leads across active reps
+            {`${roundRobinCount} active ${roundRobinCount === 1 ? "rep" : "reps"} in round-robin`}
           </p>
         </div>
       </div>
@@ -194,7 +197,7 @@ export function RepsRightRail({
           </div>
 
           <p className="text-caption-1-regular text-text-secondary">
-            New leads are shared evenly across active project reps.
+            {`New leads are shared evenly across ${summary.roundRobinCount} active ${summary.roundRobinCount === 1 ? "rep" : "reps"} with Round-Robin enabled.`}
           </p>
 
           <div className="pt-0.5">

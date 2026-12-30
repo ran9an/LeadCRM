@@ -27,6 +27,7 @@ export interface DbProfileRow {
   avatar_url?: string | null;
   assigned_projects: string[] | null;
   is_active: boolean;
+  round_robin_enabled?: boolean | null;
 }
 
 export interface DbProjectRow {
@@ -179,6 +180,7 @@ export function mapProfileToUser(row: DbProfileRow): CrmUser {
     avatarUrl: row.avatar_url ?? undefined,
     assignedProjects: row.assigned_projects ?? [],
     isActive: row.is_active,
+    roundRobinEnabled: row.round_robin_enabled !== false,
   };
   return rep;
 }

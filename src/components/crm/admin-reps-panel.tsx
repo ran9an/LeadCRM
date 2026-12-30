@@ -5,7 +5,6 @@ import {
   RiAddLine,
   RiCheckLine,
   RiDeleteBinLine,
-  RiEyeLine,
   RiKey2Line,
   RiPauseCircleLine,
   RiSave3Line,
@@ -45,6 +44,7 @@ import {
   type SalesRep,
 } from "@/data/crm-data";
 import { cx } from "@/utils/cx";
+import { RepActionsMenu } from "./rep-actions-menu";
 import { RepDetailSheet } from "./rep-detail-sheet";
 import {
   RepsDesktopTable,
@@ -78,6 +78,7 @@ export function AdminRepsPanel({
   onAddRep,
   onUpdateRep,
   onToggleRepActive,
+  onToggleRepRoundRobin,
   onResetRepPassword,
   onRemoveRep,
   onDeleteRep,
@@ -106,6 +107,7 @@ export function AdminRepsPanel({
     assignedProjects?: string[];
   }) => Promise<unknown>;
   onToggleRepActive: (repId: string, isActive: boolean) => Promise<unknown>;
+  onToggleRepRoundRobin: (repId: string, roundRobinEnabled: boolean) => Promise<unknown>;
   onResetRepPassword: (repId: string, newPassword: string) => Promise<void>;
   onRemoveRep: (repId: string) => Promise<void>;
   onDeleteRep?: (repId: string, keepRepName: boolean) => Promise<void>;
@@ -117,6 +119,7 @@ export function AdminRepsPanel({
   const [statusFilter, setStatusFilter] = useState<RepStatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [togglingRepId, setTogglingRepId] = useState<string | null>(null);
+  const [togglingRoundRobinId, setTogglingRoundRobinId] = useState<string | null>(null);
   const [togglingRouting, setTogglingRouting] = useState(false);
 
   // Mobile detail sheet state + focus return ref
@@ -194,7 +197,10 @@ export function AdminRepsPanel({
     );
   };
 
-  const openEditModal = (rep: SalesRep) => {
+  const openEditModal = (
+    rep: SalesRep,
+    options?: { focusSection?: "password" | "pause" },
+  ) => {
     setEditingRep(rep);
     setEditName(rep.name);
     setEditEmail(rep.email);
@@ -205,7 +211,40 @@ export function AdminRepsPanel({
     );
     setEditError(null);
     setNewRepPassword("");
-    setConfirmUnassign(false);
+    setConfirmUnassign(options?.focusSection === "pause");
+    if (options?.focusSection) {
+      const targetId =
+        options.focusSection === "password"
+          ? "rep-reset-password-section"
+          : "rep-pause-unassign-section";
+      setTimeout(() => {
+        document.getElementById(targetId)?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }, 150);
+    }
+  };
+
+  const handleToggleRoundRobin = async (
+    rep: SalesRep,
+    nextEnabled: boolean,
+  ): Promise<boolean> => {
+    setTogglingRoundRobinId(rep.id);
+    try {
+      await onToggleRepRoundRobin(rep.id, nextEnabled);
+      return true;
+    } catch (err) {
+      toast.error("Round-robin update failed", {
+        description:
+          err instanceof Error
+            ? err.message
+            : "Could not change round-robin setting.",
+      });
+      return false;
+    } finally {
+      setTogglingRoundRobinId(null);
+    }
   };
 
   const handleToggleActive = async (
@@ -469,8 +508,8 @@ export function AdminRepsPanel({
                       <p className="text-body-medium text-text-primary">Account Status</p>
                       <p className="text-caption-1-regular text-text-secondary">
                         {editingRep.isActive
-                          ? "Can sign in and receive leads"
-                          : "Paused — login blocked"}
+                          ? "Can sign in to Aloka CRM"
+                          : "Login blocked"}
                       </p>
                     </div>
                   </div>
@@ -488,6 +527,35 @@ export function AdminRepsPanel({
                     }}
                   >
                     {editingRep.isActive ? "Active" : "Inactive"}
+                  </Switch>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body-medium text-text-primary">Round-Robin Leads</p>
+                    <p className="text-caption-1-regular text-text-secondary">
+                      {!editingRep.isActive
+                        ? "Saved preference — account must be Active to receive leads"
+                        : editingRep.roundRobinEnabled
+                          ? "Included in automatic round-robin lead distribution"
+                          : "Excluded from auto-assign (can still log in and work existing leads)"}
+                    </p>
+                  </div>
+                  <Switch
+                    className="shrink-0"
+                    aria-label={`${editingRep.name} round-robin lead assignment`}
+                    isSelected={editingRep.roundRobinEnabled}
+                    isDisabled={togglingRoundRobinId === editingRep.id}
+                    onChange={async (selected) => {
+                      const ok = await handleToggleRoundRobin(editingRep, selected);
+                      if (ok) {
+                        setEditingRep((prev) =>
+                          prev ? { ...prev, roundRobinEnabled: selected } : null,
+                        );
+                      }
+                    }}
+                  >
+                    {editingRep.roundRobinEnabled ? "On" : "Off"}
                   </Switch>
                 </div>
 
@@ -554,7 +622,10 @@ export function AdminRepsPanel({
 
                 <Divider />
 
-                <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3">
+                <div
+                  id="rep-reset-password-section"
+                  className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3"
+                >
                   <div className="flex items-center gap-2">
                     <RiKey2Line className="size-4 text-foreground-icon-secondary" aria-hidden />
                     <span className="text-body-medium text-text-primary">
@@ -586,7 +657,10 @@ export function AdminRepsPanel({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  id="rep-pause-unassign-section"
+                  className="flex flex-col gap-3 rounded-2xl border border-separator-border bg-background-primary-default p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="text-caption-1-semibold text-text-primary">
                       Deactivate &amp; Unassign All Leads
@@ -919,12 +993,13 @@ export function AdminRepsPanel({
         <Table aria-label="Sales representatives overview leaderboard" className="text-body-regular">
           <TableHeader>
             <TableColumn isRowHeader>Sales Rep</TableColumn>
-            <TableColumn>Status</TableColumn>
+            <TableColumn>Active</TableColumn>
+            <TableColumn>Round-Robin</TableColumn>
             <TableColumn>Assigned</TableColumn>
             <TableColumn>Hot / Qual.</TableColumn>
             <TableColumn>Visits</TableColumn>
             <TableColumn>Booked</TableColumn>
-            <TableColumn>Action</TableColumn>
+            <TableColumn>Actions</TableColumn>
           </TableHeader>
           <TableBody>
             {filteredRows.map((row) => (
@@ -944,23 +1019,66 @@ export function AdminRepsPanel({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <Chip variant="subtle" color={row.rep.isActive ? "lime" : "neutral"}>
-                    {row.rep.isActive ? "Active" : "Inactive"}
-                  </Chip>
+                  <Switch
+                    aria-label={`${row.rep.name} active account status`}
+                    isSelected={row.rep.isActive}
+                    isDisabled={togglingRepId === row.rep.id}
+                    onChange={(selected) => void handleToggleActive(row.rep, selected)}
+                  />
+                </TableCell>
+                <TableCell>
+                  <div
+                    className={cx("inline-flex", !row.rep.isActive && "opacity-55")}
+                    title={
+                      row.rep.isActive
+                        ? row.rep.roundRobinEnabled
+                          ? "Receiving round-robin leads"
+                          : "Excluded from round-robin leads"
+                        : "Account inactive — won't receive leads until activated"
+                    }
+                  >
+                    <Switch
+                      aria-label={`${row.rep.name} round-robin lead assignment`}
+                      isSelected={row.rep.roundRobinEnabled}
+                      isDisabled={togglingRoundRobinId === row.rep.id}
+                      onChange={(selected) => void handleToggleRoundRobin(row.rep, selected)}
+                    />
+                  </div>
                 </TableCell>
                 <TableCell className="tabular-nums text-text-primary">{row.assigned}</TableCell>
                 <TableCell className="tabular-nums text-text-secondary">{row.hotQualified}</TableCell>
                 <TableCell className="tabular-nums text-text-secondary">{row.visitsText}</TableCell>
                 <TableCell className="tabular-nums text-text-primary">{row.booked}</TableCell>
                 <TableCell>
-                  <Button
-                    variant="secondary"
-                    size="small"
-                    leadingIcon={RiEyeLine}
-                    onClick={() => onViewRepLeads(row.rep.id)}
-                  >
-                    View
-                  </Button>
+                  <RepActionsMenu
+                    row={row}
+                    busy={
+                      togglingRepId === row.rep.id ||
+                      togglingRoundRobinId === row.rep.id
+                    }
+                    onViewLeads={onViewRepLeads}
+                    onEditRep={(r) => openEditModal(r.rep)}
+                    onResetPassword={(r) =>
+                      openEditModal(r.rep, { focusSection: "password" })
+                    }
+                    onToggleActive={(r, next) => void handleToggleActive(r.rep, next)}
+                    onToggleRoundRobin={(r, next) =>
+                      void handleToggleRoundRobin(r.rep, next)
+                    }
+                    onPauseUnassign={(r) =>
+                      openEditModal(r.rep, { focusSection: "pause" })
+                    }
+                    onDeleteRep={
+                      onDeleteRep
+                        ? (r) => {
+                            setDeleteTarget(r.rep);
+                            setDeleteKeepName(true);
+                            setDeleteError(null);
+                          }
+                        : undefined
+                    }
+                    triggerClassName="size-8 rounded-lg"
+                  />
                 </TableCell>
               </TableRow>
             ))}
@@ -1024,6 +1142,7 @@ export function AdminRepsPanel({
         <AutoAssignMobileCard
           enabled={autoAssignEnabled}
           disabled={togglingRouting}
+          roundRobinCount={summary.roundRobinCount}
           onToggle={handleToggleAutoAssign}
         />
       )}
@@ -1038,9 +1157,22 @@ export function AdminRepsPanel({
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           togglingRepId={togglingRepId}
+          togglingRoundRobinId={togglingRoundRobinId}
           onToggleActive={(row, next) => handleToggleActive(row.rep, next)}
+          onToggleRoundRobin={(row, next) => handleToggleRoundRobin(row.rep, next)}
           onViewLeads={onViewRepLeads}
           onEditRep={(row) => openEditModal(row.rep)}
+          onResetPassword={(row) => openEditModal(row.rep, { focusSection: "password" })}
+          onPauseUnassign={(row) => openEditModal(row.rep, { focusSection: "pause" })}
+          onDeleteRep={
+            onDeleteRep
+              ? (row) => {
+                  setDeleteTarget(row.rep);
+                  setDeleteKeepName(true);
+                  setDeleteError(null);
+                }
+              : undefined
+          }
         />
 
         <RepsMobileList
@@ -1074,9 +1206,22 @@ export function AdminRepsPanel({
           }
         }}
         togglingRepId={togglingRepId}
+        togglingRoundRobinId={togglingRoundRobinId}
         onToggleActive={(row, next) => handleToggleActive(row.rep, next)}
+        onToggleRoundRobin={(row, next) => handleToggleRoundRobin(row.rep, next)}
         onViewLeads={onViewRepLeads}
         onEditRep={(row) => openEditModal(row.rep)}
+        onResetPassword={(row) => openEditModal(row.rep, { focusSection: "password" })}
+        onPauseUnassign={(row) => openEditModal(row.rep, { focusSection: "pause" })}
+        onDeleteRep={
+          onDeleteRep
+            ? (row) => {
+                setDeleteTarget(row.rep);
+                setDeleteKeepName(true);
+                setDeleteError(null);
+              }
+            : undefined
+        }
       />
 
       {sharedModals}

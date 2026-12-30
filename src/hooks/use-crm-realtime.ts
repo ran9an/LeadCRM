@@ -1111,6 +1111,35 @@ export function useCrmRealtime() {
     return updated;
   };
 
+  const toggleSalesRepRoundRobin = async (
+    repId: string,
+    roundRobinEnabled: boolean,
+  ) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("admin_set_sales_rep_round_robin", {
+      p_rep_id: repId,
+      p_round_robin_enabled: roundRobinEnabled,
+    });
+    if (error || !data) {
+      throw new Error(
+        error?.message ?? "Failed to update sales rep round-robin setting.",
+      );
+    }
+    const updated = mapProfileToUser(data as DbProfileRow) as SalesRep;
+    setSalesReps((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    toast.success(
+      roundRobinEnabled ? "Round-robin enabled" : "Round-robin paused",
+      {
+        description: roundRobinEnabled
+          ? updated.isActive
+            ? `${updated.name} will receive auto-assigned incoming leads.`
+            : `${updated.name} is saved for round-robin once their account is activated.`
+          : `${updated.name} can still log in and work existing leads, but won't receive auto-assigned leads.`,
+      },
+    );
+    return updated;
+  };
+
   const updateSalesRep = async (input: {
     id: string;
     name: string;
@@ -1427,6 +1456,7 @@ export function useCrmRealtime() {
     removeSalesRep,
     deleteSalesRep,
     toggleSalesRepActive,
+    toggleSalesRepRoundRobin,
     updateSalesRep,
     resetSalesRepPassword,
     uploadProfileAvatar,

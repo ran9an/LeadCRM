@@ -2,14 +2,13 @@
 
 import {
   RiArrowRightSLine,
-  RiEditLine,
-  RiEyeLine,
 } from "@remixicon/react";
 import { Avatar } from "@/components/base/avatar/avatar";
-import { Button } from "@/components/base/buttons/button";
+import { Chip } from "@/components/base/badges/chip";
 import { SearchField } from "@/components/base/search-field/search-field";
 import { Switch } from "@/components/base/switch/switch";
 import { cx } from "@/utils/cx";
+import { RepActionsMenu } from "./rep-actions-menu";
 import {
   formatIN,
   type ComputedRepRow,
@@ -19,7 +18,7 @@ import {
 export type RepStatusFilter = "all" | "active" | "inactive";
 
 const TABLE_GRID =
-  "grid min-w-[720px] grid-cols-[minmax(190px,1.4fr)_88px_116px_52px_56px_56px_minmax(132px,1fr)] items-center gap-2 px-4";
+  "grid min-w-[740px] grid-cols-[minmax(180px,1.4fr)_70px_96px_108px_48px_54px_54px_56px] items-center gap-2 px-4";
 
 export function RepsDesktopTable({
   summary,
@@ -29,9 +28,14 @@ export function RepsDesktopTable({
   searchQuery,
   onSearchChange,
   togglingRepId,
+  togglingRoundRobinId,
   onToggleActive,
+  onToggleRoundRobin,
   onViewLeads,
   onEditRep,
+  onResetPassword,
+  onPauseUnassign,
+  onDeleteRep,
 }: {
   summary: ComputedRepsSummary;
   rows: ComputedRepRow[];
@@ -40,9 +44,14 @@ export function RepsDesktopTable({
   searchQuery: string;
   onSearchChange: (q: string) => void;
   togglingRepId: string | null;
+  togglingRoundRobinId: string | null;
   onToggleActive: (row: ComputedRepRow, nextActive: boolean) => void;
+  onToggleRoundRobin: (row: ComputedRepRow, nextEnabled: boolean) => void;
   onViewLeads: (repId: string) => void;
   onEditRep: (row: ComputedRepRow) => void;
+  onResetPassword?: (row: ComputedRepRow) => void;
+  onPauseUnassign?: (row: ComputedRepRow) => void;
+  onDeleteRep?: (row: ComputedRepRow) => void;
 }) {
   const tabs: { id: RepStatusFilter; label: string; count: number }[] = [
     { id: "all", label: "All", count: summary.totalReps },
@@ -100,7 +109,8 @@ export function RepsDesktopTable({
               )}
             >
               <div role="columnheader">Rep</div>
-              <div role="columnheader">Status</div>
+              <div role="columnheader">Active</div>
+              <div role="columnheader">Round-Robin</div>
               <div role="columnheader">Assigned</div>
               <div role="columnheader" className="text-center">Hot</div>
               <div role="columnheader" className="text-center">Visits</div>
@@ -146,13 +156,36 @@ export function RepsDesktopTable({
                     </div>
                   </div>
 
-                  {/* Status */}
+                  {/* Active (login access) */}
                   <div role="cell" className="flex items-center">
                     <Switch
-                      aria-label={`${row.rep.name} active status`}
+                      aria-label={`${row.rep.name} active account status`}
                       isSelected={row.rep.isActive}
                       isDisabled={togglingRepId === row.rep.id}
                       onChange={(selected) => onToggleActive(row, selected)}
+                    />
+                  </div>
+
+                  {/* Round-Robin lead eligibility */}
+                  <div
+                    role="cell"
+                    className={cx(
+                      "flex items-center",
+                      !row.rep.isActive && "opacity-55",
+                    )}
+                    title={
+                      row.rep.isActive
+                        ? row.rep.roundRobinEnabled
+                          ? "Receiving round-robin leads"
+                          : "Excluded from round-robin leads (can still log in)"
+                        : "Account inactive — won't receive leads until activated"
+                    }
+                  >
+                    <Switch
+                      aria-label={`${row.rep.name} round-robin lead assignment`}
+                      isSelected={row.rep.roundRobinEnabled}
+                      isDisabled={togglingRoundRobinId === row.rep.id}
+                      onChange={(selected) => onToggleRoundRobin(row, selected)}
                     />
                   </div>
 
@@ -191,26 +224,21 @@ export function RepsDesktopTable({
                   </div>
 
                   {/* Actions */}
-                  <div role="cell" className="flex items-center justify-end gap-2">
-                    <Button
-                      variant="secondary"
-                      size="medium"
-                      leadingIcon={RiEyeLine}
-                      aria-label={`View ${row.rep.name} leads`}
-                      onClick={() => onViewLeads(row.rep.id)}
-                      className="h-11 min-w-[88px] justify-center rounded-xl px-3 tabular-nums"
-                    >
-                      {formatIN(row.assigned)}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="medium"
-                      iconOnly
-                      leadingIcon={RiEditLine}
-                      aria-label={`Edit ${row.rep.name}`}
-                      title={`Edit ${row.rep.name}`}
-                      onClick={() => onEditRep(row)}
-                      className="size-11 rounded-xl p-0"
+                  <div role="cell" className="flex items-center justify-end">
+                    <RepActionsMenu
+                      row={row}
+                      busy={
+                        togglingRepId === row.rep.id ||
+                        togglingRoundRobinId === row.rep.id
+                      }
+                      onViewLeads={onViewLeads}
+                      onEditRep={onEditRep}
+                      onResetPassword={onResetPassword}
+                      onToggleActive={onToggleActive}
+                      onToggleRoundRobin={onToggleRoundRobin}
+                      onPauseUnassign={onPauseUnassign}
+                      onDeleteRep={onDeleteRep}
+                      triggerClassName="size-10"
                     />
                   </div>
                 </div>
@@ -305,21 +333,32 @@ export function RepsMobileList({
                       <span className="truncate text-body-semibold text-text-primary">
                         {row.rep.name}
                       </span>
-                      <span
-                        className={cx(
-                          "inline-flex shrink-0 items-center gap-1.5 text-caption-1-semibold",
-                          row.rep.isActive ? "text-status-lime-text" : "text-text-secondary",
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {row.rep.isActive && (
+                          <Chip
+                            variant="caption"
+                            color={row.rep.roundRobinEnabled ? "blue" : "neutral"}
+                            className="rounded-md px-1.5 py-0.5"
+                          >
+                            {row.rep.roundRobinEnabled ? "RR On" : "RR Off"}
+                          </Chip>
                         )}
-                      >
                         <span
-                          aria-hidden
                           className={cx(
-                            "size-1.5 rounded-full",
-                            row.rep.isActive ? "bg-status-lime-text" : "bg-text-tertiary",
+                            "inline-flex shrink-0 items-center gap-1.5 text-caption-1-semibold",
+                            row.rep.isActive ? "text-status-lime-text" : "text-text-secondary",
                           )}
-                        />
-                        {row.rep.isActive ? "Active" : "Paused"}
-                      </span>
+                        >
+                          <span
+                            aria-hidden
+                            className={cx(
+                              "size-1.5 rounded-full",
+                              row.rep.isActive ? "bg-status-lime-text" : "bg-text-tertiary",
+                            )}
+                          />
+                          {row.rep.isActive ? "Active" : "Inactive"}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2.5">

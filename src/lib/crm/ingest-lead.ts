@@ -446,6 +446,7 @@ async function selectRoundRobinRep(
     .select("id, full_name, assigned_projects")
     .eq("role", "Sales Representative")
     .eq("is_active", true)
+    .eq("round_robin_enabled", true)
     .order("full_name", { ascending: true })
     .order("id", { ascending: true });
 

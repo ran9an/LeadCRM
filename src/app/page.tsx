@@ -138,6 +138,7 @@ export default function SalesRepCrmPage() {
     removeSalesRep,
     deleteSalesRep,
     toggleSalesRepActive,
+    toggleSalesRepRoundRobin,
     updateSalesRep,
     resetSalesRepPassword,
     uploadProfileAvatar,
@@ -891,6 +892,7 @@ export default function SalesRepCrmPage() {
                     onAddRep={addSalesRep}
                     onUpdateRep={updateSalesRep}
                     onToggleRepActive={toggleSalesRepActive}
+                    onToggleRepRoundRobin={toggleSalesRepRoundRobin}
                     onResetRepPassword={resetSalesRepPassword}
                     onRemoveRep={handleRemoveRep}
                     onDeleteRep={handleDeleteRep}
@@ -1002,6 +1004,7 @@ export default function SalesRepCrmPage() {
             onAddRep={addSalesRep}
             onUpdateRep={updateSalesRep}
             onToggleRepActive={toggleSalesRepActive}
+            onToggleRepRoundRobin={toggleSalesRepRoundRobin}
             onResetRepPassword={resetSalesRepPassword}
             onRemoveRep={handleRemoveRep}
             onDeleteRep={handleDeleteRep}

@@ -180,6 +180,7 @@ export interface SalesRep {
   avatarUrl?: string;
   assignedProjects: PlotProject[];
   isActive: boolean;
+  roundRobinEnabled: boolean;
 }
 
 export interface AdminUser {

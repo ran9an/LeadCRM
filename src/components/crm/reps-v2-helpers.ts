@@ -36,6 +36,7 @@ export interface ComputedRepsSummary {
   totalReps: number;
   activeCount: number;
   inactiveCount: number;
+  roundRobinCount: number;
   unassignedCount: number;
   totalHotQualified: number;
   totalBooked: number;
@@ -144,6 +145,9 @@ export function computeRepsSummary(
   const workloadSorted = [...rows].sort((a, b) => b.assigned - a.assigned || a.rep.name.localeCompare(b.rep.name));
   const activeCount = activeRepIds.size;
   const inactiveCount = salesReps.length - activeCount;
+  const roundRobinCount = salesReps.filter(
+    (r) => r.isActive && r.roundRobinEnabled,
+  ).length;
 
   return {
     rows,
@@ -151,6 +155,7 @@ export function computeRepsSummary(
     totalReps: salesReps.length,
     activeCount,
     inactiveCount,
+    roundRobinCount,
     unassignedCount,
     totalHotQualified,
     totalBooked,

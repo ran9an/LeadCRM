@@ -2,7 +2,6 @@
 
 import {
   RiCloseLine,
-  RiEditLine,
   RiEyeLine,
   RiMailLine,
 } from "@remixicon/react";
@@ -12,6 +11,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Drawer } from "@/components/base/drawer/drawer";
 import { Switch } from "@/components/base/switch/switch";
 import { cx } from "@/utils/cx";
+import { RepActionsMenu } from "./rep-actions-menu";
 import { formatIN, type ComputedRepRow } from "./reps-v2-helpers";
 
 export interface RepDetailSheetProps {
@@ -19,9 +19,14 @@ export interface RepDetailSheetProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   togglingRepId: string | null;
+  togglingRoundRobinId: string | null;
   onToggleActive: (row: ComputedRepRow, nextActive: boolean) => void;
+  onToggleRoundRobin: (row: ComputedRepRow, nextEnabled: boolean) => void;
   onViewLeads: (repId: string) => void;
   onEditRep: (row: ComputedRepRow) => void;
+  onResetPassword?: (row: ComputedRepRow) => void;
+  onPauseUnassign?: (row: ComputedRepRow) => void;
+  onDeleteRep?: (row: ComputedRepRow) => void;
 }
 
 export function RepDetailSheet({
@@ -29,9 +34,14 @@ export function RepDetailSheet({
   isOpen,
   onOpenChange,
   togglingRepId,
+  togglingRoundRobinId,
   onToggleActive,
+  onToggleRoundRobin,
   onViewLeads,
   onEditRep,
+  onResetPassword,
+  onPauseUnassign,
+  onDeleteRep,
 }: RepDetailSheetProps) {
   return (
     <Drawer
@@ -82,39 +92,83 @@ export function RepDetailSheet({
               />
             </div>
 
-            {/* Status Toggle Card */}
-            <div
-              className={cx(
-                "flex items-center justify-between gap-3 rounded-2xl px-4 py-3",
-                row.rep.isActive
-                  ? "bg-status-lime-background/55"
-                  : "bg-background-secondary-default",
-              )}
-            >
-              <div className="min-w-0">
-                <p
-                  className={cx(
-                    "text-body-semibold",
-                    row.rep.isActive ? "text-status-lime-text" : "text-text-primary",
-                  )}
-                >
-                  {row.rep.isActive ? "Active" : "Paused"}
-                </p>
-                <p
-                  className={cx(
-                    "text-caption-1-regular",
-                    row.rep.isActive ? "text-status-lime-text/90" : "text-text-secondary",
-                  )}
-                >
-                  {row.rep.isActive ? "Receiving new leads" : "Not receiving new leads"}
-                </p>
+            {/* Dual Status Toggle Cards */}
+            <div className="flex flex-col gap-2">
+              <div
+                className={cx(
+                  "flex items-center justify-between gap-3 rounded-2xl px-4 py-3",
+                  row.rep.isActive
+                    ? "bg-status-lime-background/55"
+                    : "bg-background-secondary-default",
+                )}
+              >
+                <div className="min-w-0">
+                  <p
+                    className={cx(
+                      "text-body-semibold",
+                      row.rep.isActive ? "text-status-lime-text" : "text-text-primary",
+                    )}
+                  >
+                    {row.rep.isActive ? "Active" : "Inactive"}
+                  </p>
+                  <p
+                    className={cx(
+                      "text-caption-1-regular",
+                      row.rep.isActive ? "text-status-lime-text/90" : "text-text-secondary",
+                    )}
+                  >
+                    {row.rep.isActive ? "Can sign in to CRM" : "Login access blocked"}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={`${row.rep.name} active account status`}
+                  isSelected={row.rep.isActive}
+                  isDisabled={togglingRepId === row.rep.id}
+                  onChange={(selected) => onToggleActive(row, selected)}
+                />
               </div>
-              <Switch
-                aria-label={`${row.rep.name} active status`}
-                isSelected={row.rep.isActive}
-                isDisabled={togglingRepId === row.rep.id}
-                onChange={(selected) => onToggleActive(row, selected)}
-              />
+
+              <div
+                className={cx(
+                  "flex items-center justify-between gap-3 rounded-2xl px-4 py-3",
+                  row.rep.isActive && row.rep.roundRobinEnabled
+                    ? "bg-status-blue-background/45"
+                    : "bg-background-secondary-default",
+                )}
+              >
+                <div className="min-w-0">
+                  <p
+                    className={cx(
+                      "text-body-semibold",
+                      row.rep.isActive && row.rep.roundRobinEnabled
+                        ? "text-status-blue-text"
+                        : "text-text-primary",
+                    )}
+                  >
+                    {`Round-Robin · ${row.rep.roundRobinEnabled ? "On" : "Off"}`}
+                  </p>
+                  <p
+                    className={cx(
+                      "text-caption-1-regular",
+                      row.rep.isActive && row.rep.roundRobinEnabled
+                        ? "text-status-blue-text/90"
+                        : "text-text-secondary",
+                    )}
+                  >
+                    {!row.rep.isActive
+                      ? "Account inactive — won't receive leads"
+                      : row.rep.roundRobinEnabled
+                        ? "Receiving auto-assigned leads"
+                        : "Skipped by round-robin (can still log in)"}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={`${row.rep.name} round-robin lead assignment`}
+                  isSelected={row.rep.roundRobinEnabled}
+                  isDisabled={togglingRoundRobinId === row.rep.id}
+                  onChange={(selected) => onToggleRoundRobin(row, selected)}
+                />
+              </div>
             </div>
 
             {/* 2×2 Metric Tiles */}
@@ -179,17 +233,22 @@ export function RepDetailSheet({
               >
                 {`View leads (${formatIN(row.assigned)})`}
               </Button>
-              <Button
-                variant="secondary"
-                size="medium"
-                iconOnly
-                leadingIcon={RiEditLine}
-                aria-label={`Edit ${row.rep.name}`}
-                onClick={() => {
-                  close();
-                  onEditRep(row);
-                }}
-                className="size-12 shrink-0 rounded-xl p-0"
+              <RepActionsMenu
+                row={row}
+                busy={
+                  togglingRepId === row.rep.id ||
+                  togglingRoundRobinId === row.rep.id
+                }
+                placement="top end"
+                onViewLeads={onViewLeads}
+                onEditRep={onEditRep}
+                onResetPassword={onResetPassword}
+                onToggleActive={onToggleActive}
+                onToggleRoundRobin={onToggleRoundRobin}
+                onPauseUnassign={onPauseUnassign}
+                onDeleteRep={onDeleteRep}
+                onAfterAction={close}
+                triggerClassName="size-12 shrink-0 rounded-xl"
               />
             </div>
           </div>
