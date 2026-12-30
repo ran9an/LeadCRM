@@ -8,10 +8,29 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.6.0";
-export const CRM_RELEASE_DATE = "Dec 28, 2026";
+export const CRM_VERSION = "v2.7.0";
+export const CRM_RELEASE_DATE = "Dec 30, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.7.0",
+    date: "Dec 30, 2026",
+    title: "Independent Round-Robin Toggle & Sales Rep Actions Menu",
+    highlights: [
+      {
+        type: "new",
+        text: "Added an independent Round-Robin toggle per sales rep (backed by profiles.round_robin_enabled and admin_set_sales_rep_round_robin RPC) separate from Active login access.",
+      },
+      {
+        type: "improved",
+        text: "Updated round-robin lead assignment (next_round_robin_rep RPC and fallback) to only assign incoming leads to reps who are both Active and Round-Robin enabled.",
+      },
+      {
+        type: "new",
+        text: "Added a unified three-dot RepActionsMenu across the Sales Reps table, Overview leaderboard, and mobile detail sheet with View Leads, Edit Profile & Projects, Reset Password, Round-Robin toggle, Active toggle, Pause & Unassign, and Delete Rep actions.",
+      },
+    ],
+  },
   {
     version: "v2.6.0",
     date: "Dec 28, 2026",

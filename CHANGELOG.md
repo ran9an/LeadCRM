@@ -8,6 +8,21 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.7.0] — 2026-12-30
+
+**Independent Round-Robin Toggle & Sales Rep Actions Menu**
+
+### Added (New)
+- Added `profiles.round_robin_enabled` (default `true`) and `admin_set_sales_rep_round_robin(p_rep_id, p_round_robin_enabled)` RPC in Supabase so admins can pause round-robin lead distribution for a rep without blocking CRM login.
+- Added a second **Round-Robin** toggle alongside **Active** across the Sales Reps desktop table, Overview compact leaderboard, Edit Rep modal, and mobile detail sheet (plus `RR On` / `RR Off` chips on mobile list rows).
+- Added shared three-dot `RepActionsMenu` (`src/components/crm/rep-actions-menu.tsx`) replacing the Eye/Edit buttons with View Leads, Edit Profile & Projects, Reset Password, Pause/Enable Round-Robin, Deactivate/Activate Account, Pause & Unassign Leads, and Delete Rep.
+
+### Changed (Updated)
+- Updated `next_round_robin_rep(p_project)` RPC and the TypeScript fallback in `src/lib/crm/ingest-lead.ts` to assign auto-routed leads only to reps with both `is_active = true` and `round_robin_enabled = true` (falling back to Unassigned if none match).
+- Updated Sales Reps stat strip, Auto-assign mobile card, and right-rail summary to show how many active reps are included in round-robin.
+
+---
+
 ## [v2.6.0] — 2026-12-28
 
 **Split-Panel Login Redesign & Mobile Header Cleanup**
