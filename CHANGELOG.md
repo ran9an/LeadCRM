@@ -8,6 +8,21 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.9.0] — 2026-12-31
+
+**Read-Only CRM Bridge API for Marketing Funnel Reporting**
+
+### Added (New)
+- Added read-only `GET /api/bridge/marketing-funnel` (`src/app/api/bridge/marketing-funnel/route.ts`) returning top-level `{ newLeads, qualifiedLeads, visitsScheduled, visitsCompleted, bookings }` plus `totalLeads`, `notInterested`, `stageCounts`, `byCampaign`, `bySource`, and `byDate` breakdowns without exposing any lead PII.
+- Added pure validation and aggregation helpers (`src/lib/crm/marketing-funnel.ts`) supporting `Asia/Kolkata` date filters (`from`/`startDate`/`dateFrom`, `to`/`endDate`/`dateTo`, `dateField=created|visit`) and attribution filters (`campaignId`, `campaignName`/`campaign`, `adsetId`, `adId`, `formId`, `source`, `project`).
+- Added API integration guide (`docs/CRM_BRIDGE_API.md`) covering environment variables, auth headers, parameters, metric definitions, and sample responses.
+
+### Security & Reliability
+- Enforced fail-closed `CRM_BRIDGE_API_KEY` authentication (`503` if unset, `401` if invalid) using SHA-256 + `crypto.timingSafeEqual` across `Authorization: Bearer`, `x-api-key`, and `x-bridge-api-key`.
+- Added 1,000-row pagination (capped at 50,000 leads), escaped `ILIKE` wildcards, `Cache-Control: no-store`, and `GET, OPTIONS`-only CORS headers.
+
+---
+
 ## [v2.8.0] — 2026-12-31
 
 **Centralized Settings Hub, Cleaner Sidebar & Social/Referral Webhooks**

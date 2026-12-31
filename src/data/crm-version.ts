@@ -8,10 +8,29 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.8.0";
+export const CRM_VERSION = "v2.9.0";
 export const CRM_RELEASE_DATE = "Dec 31, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.9.0",
+    date: "Dec 31, 2026",
+    title: "Read-Only CRM Bridge API for Marketing Funnel Reporting",
+    highlights: [
+      {
+        type: "new",
+        text: "Added read-only GET /api/bridge/marketing-funnel endpoint returning cumulative { newLeads, qualifiedLeads, visitsScheduled, visitsCompleted, bookings } plus byCampaign, bySource, byDate, and stageCounts breakdowns with zero PII.",
+      },
+      {
+        type: "new",
+        text: "Added IST (Asia/Kolkata) date-range filtering (from/to, dateField=created|visit) and campaign/ad/form/source/project query filters with paginated Supabase fetching (up to 50,000 leads).",
+      },
+      {
+        type: "improved",
+        text: "Secured bridge requests with constant-time SHA-256 verification against CRM_BRIDGE_API_KEY (fail-closed 503/401, Bearer / x-api-key / x-bridge-api-key headers, Cache-Control: no-store) and documented setup in docs/CRM_BRIDGE_API.md.",
+      },
+    ],
+  },
   {
     version: "v2.8.0",
     date: "Dec 31, 2026",
