@@ -8,6 +8,23 @@ All notable changes to **Aloka CRM** follow [Semantic Versioning](https://semver
 
 ---
 
+## [v2.8.0] — 2026-12-31
+
+**Centralized Settings Hub, Cleaner Sidebar & Social/Referral Webhooks**
+
+### Added (New)
+- Added a centered **Settings Hub** (`src/components/crm/settings/crm-settings-modal.tsx`) opened from the sidebar settings gear (expanded & collapsed) with a grouped inner sidebar rail: **Workspace** (General, Profile, Appearance), **Integrations** (Connections, Integrations, Meta CAPI, Project Routing — Admin only), and **Logs & System** (Webhook Logs — Admin only, Updates & About).
+- Added **Appearance** settings tab with Light/Dark selection cards and quick segmented theme switcher using BoardUI transitions.
+- Added status filter pills (`All`, `Created`, `Deduplicated`, `Errors`), search bar, and inner-rail error count badge for **Webhook Ingestion Logs**.
+- Added **Social Media** canonical lead source across `crm-data.ts`, `source-badge.tsx`, `ingest-lead.ts`, `lead-import-modal.tsx`, `new-lead-modal.tsx`, and `unified-filter-drawer.tsx`, plus dedicated webhook endpoints `/api/webhooks/social` and `/api/webhooks/referral`.
+
+### Changed (Updated)
+- Removed **Lead Sources** from the primary sidebar so daily tabs stay visible and uncluttered; `#sources` now opens Settings → **Connections**, and `#settings/<tab>` deep-links directly into the matching tab.
+- Removed the app version/updates pill from the bottom corner of the homepage sidebar (`src/components/crm/sales-rep-sidebar.tsx`); version metadata and changelog history now live inside **Settings → Updates & About** and **Settings → General**.
+- Refactored the monolithic `LeadSourcesPanel` into modular tab components under `src/components/crm/settings/` and consolidated `ProfileSettingsModal` and the standalone changelog modal into `CrmSettingsModal`.
+
+---
+
 ## [v2.7.0] — 2026-12-30
 
 **Independent Round-Robin Toggle & Sales Rep Actions Menu**

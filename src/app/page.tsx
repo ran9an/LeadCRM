@@ -9,7 +9,6 @@ import {
   RiFilterOffLine,
   RiHomeLine,
   RiKanbanView2,
-  RiLinksLine,
   RiMapPinLine,
   RiMenuLine,
   RiPhoneLine,
@@ -30,15 +29,18 @@ import { AdminRepsPanel } from "@/components/crm/admin-reps-panel";
 import { LeadDetailDrawer } from "@/components/crm/lead-detail-drawer";
 import { LeadImportModal } from "@/components/crm/lead-import-modal";
 import { LeadSearchBar } from "@/components/crm/lead-search-bar";
-import { LeadSourcesPanel } from "@/components/crm/lead-sources-panel";
 import { LeadsTableCard } from "@/components/crm/leads-table-card";
 import { NewLeadModal } from "@/components/crm/new-lead-modal";
 import { PipelineBoardView } from "@/components/crm/pipeline-board-view";
 import { PipelineSummaryCard } from "@/components/crm/pipeline-summary-card";
-import { ProfileSettingsModal } from "@/components/crm/profile-settings-modal";
 import { ProjectsPanel } from "@/components/crm/projects-panel";
 import { SalesRepSidebar } from "@/components/crm/sales-rep-sidebar";
 import { SalesRepSignIn } from "@/components/crm/sales-rep-sign-in";
+import {
+  CRM_SETTINGS_TABS,
+  CrmSettingsModal,
+  type CrmSettingsTab,
+} from "@/components/crm/settings/crm-settings-modal";
 import { SourceLogo } from "@/components/crm/source-badge";
 import { UnifiedFilterControl } from "@/components/crm/unified-filter-drawer";
 import {
@@ -62,7 +64,6 @@ type CrmSection =
   | "pipeline"
   | "projects"
   | "reps"
-  | "sources"
   | "activities";
 
 const SECTION_META: Record<CrmSection, { title: string; subtitle: string }> = {
@@ -85,10 +86,6 @@ const SECTION_META: Record<CrmSection, { title: string; subtitle: string }> = {
   reps: {
     title: "Sales Representatives",
     subtitle: "Control rep active status, login details, project assignments, and pipeline load.",
-  },
-  sources: {
-    title: "Lead Sources & Webhooks",
-    subtitle: "Inspect live integrations and webhook payloads from portals, website, and ads.",
   },
   activities: {
     title: "Follow-up Reminders",
@@ -159,7 +156,8 @@ export default function SalesRepCrmPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<CrmSettingsTab>("general");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [urlHydrated, setUrlHydrated] = useState(false);
   const [currentYear, setCurrentYear] = useState(2026);
@@ -252,7 +250,20 @@ export default function SalesRepCrmPage() {
     setUrlHydrated(true);
 
     const syncFromHash = () => {
-      const hash = window.location.hash.replace("#", "") as CrmSection;
+      const rawHash = window.location.hash.replace("#", "");
+      if (rawHash === "sources") {
+        setSettingsTab("connections");
+        setSettingsOpen(true);
+        setActiveSection("overview");
+        return;
+      }
+      if (rawHash === "settings" || rawHash.startsWith("settings/")) {
+        const subTab = rawHash.slice("settings/".length) as CrmSettingsTab;
+        setSettingsTab(CRM_SETTINGS_TABS.includes(subTab) ? subTab : "general");
+        setSettingsOpen(true);
+        return;
+      }
+      const hash = rawHash as CrmSection;
       if (
         [
           "overview",
@@ -260,7 +271,6 @@ export default function SalesRepCrmPage() {
           "pipeline",
           "projects",
           "reps",
-          "sources",
           "activities",
         ].includes(hash)
       ) {
@@ -445,21 +455,13 @@ export default function SalesRepCrmPage() {
       },
     ];
     if (isAdmin) {
-      base.push(
-        {
-          key: "reps",
-          label: "Sales Reps",
-          icon: RiTeamLine,
-          href: "#reps",
-          badge: activeSalesReps.length,
-        },
-        {
-          key: "sources",
-          label: "Lead Sources",
-          icon: RiLinksLine,
-          href: "#sources",
-        },
-      );
+      base.push({
+        key: "reps",
+        label: "Sales Reps",
+        icon: RiTeamLine,
+        href: "#reps",
+        badge: activeSalesReps.length,
+      });
     }
     base.push({
       key: "activities",
@@ -565,7 +567,13 @@ export default function SalesRepCrmPage() {
     if (found) handleOpenLead(found);
   };
 
+  const openSettings = (tab: CrmSettingsTab = "general") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
   const handleSignOut = async () => {
+    setSettingsOpen(false);
     await signOut();
     resetAllFilters();
     setActiveSection("overview");
@@ -647,7 +655,7 @@ export default function SalesRepCrmPage() {
         selected={activeSection}
         rep={currentUser}
         onSignOut={handleSignOut}
-        onOpenProfile={() => setProfileOpen(true)}
+        onOpenSettings={openSettings}
         onSelectSection={(key) => setActiveSection(key as CrmSection)}
         className="hidden lg:sticky lg:top-4 lg:flex lg:h-[calc(100vh-32px)]"
       />
@@ -669,7 +677,7 @@ export default function SalesRepCrmPage() {
               selected={activeSection}
               rep={currentUser}
               onSignOut={handleSignOut}
-              onOpenProfile={() => setProfileOpen(true)}
+              onOpenSettings={openSettings}
               onSelectSection={(key) => setActiveSection(key as CrmSection)}
             />
           </div>
@@ -1016,25 +1024,6 @@ export default function SalesRepCrmPage() {
           />
         )}
 
-        {activeSection === "sources" && isAdmin && (
-          <LeadSourcesPanel
-            leads={leads}
-            events={webhookEvents}
-            projectNames={projectNames}
-            autoAssignEnabled={webhookAutoAssign}
-            metaConfig={metaConfig}
-            metaCapiConfig={metaCapiConfig}
-            metaCapiEvents={metaCapiEvents}
-            projectRoutingConfig={projectRoutingConfig}
-            onSaveMetaConfig={saveMetaConfig}
-            onSaveMetaCapiConfig={saveMetaCapiConfig}
-            onSaveProjectRoutingConfig={saveProjectRoutingConfig}
-            onReapplyProjectRouting={reapplyProjectRouting}
-            onToggleAutoAssign={toggleWebhookAutoAssign}
-            onRefresh={refreshWebhookEvents}
-          />
-        )}
-
         {activeSection === "activities" && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <ActivityFeedCard
@@ -1092,14 +1081,34 @@ export default function SalesRepCrmPage() {
         />
       )}
 
-      {/* Profile & Security Modal (Admin & Sales Rep) */}
-      <ProfileSettingsModal
-        isOpen={profileOpen}
-        onOpenChange={setProfileOpen}
+      {/* Unified Settings Hub (General, Profile, Appearance, Connections, Integrations, CAPI, Routing, Webhook Logs, Updates) */}
+      <CrmSettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        activeTab={settingsTab}
+        onTabChange={setSettingsTab}
         user={currentUser}
+        projectsCount={projects.length}
+        activeRepsCount={activeSalesReps.length}
+        leads={leads}
+        webhookEvents={webhookEvents}
+        projectNames={projectNames}
+        webhookAutoAssign={webhookAutoAssign}
+        metaConfig={metaConfig}
+        metaCapiConfig={metaCapiConfig}
+        metaCapiEvents={metaCapiEvents}
+        projectRoutingConfig={projectRoutingConfig}
         onUploadAvatar={uploadProfileAvatar}
         onSaveProfile={updateMyProfile}
         onChangePassword={changeMyPassword}
+        onSaveMetaConfig={saveMetaConfig}
+        onSaveMetaCapiConfig={saveMetaCapiConfig}
+        onSaveProjectRoutingConfig={saveProjectRoutingConfig}
+        onReapplyProjectRouting={reapplyProjectRouting}
+        onToggleAutoAssign={toggleWebhookAutoAssign}
+        onRefreshWebhooks={refreshWebhookEvents}
+        onOpenImport={isAdmin ? () => setImportOpen(true) : undefined}
+        onSignOut={handleSignOut}
       />
     </div>
   );

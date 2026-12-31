@@ -120,6 +120,7 @@ const KNOWN_SOURCES: { match: string[]; canonical: LeadSource }[] = [
   { match: ["magicbricks", "magic bricks", "mb"], canonical: "Magicbricks" },
   { match: ["99acres", "99 acres", "ninety nine"], canonical: "99acres" },
   { match: ["whatsapp", "wa", "wati", "interakt", "aisensy"], canonical: "WhatsApp" },
+  { match: ["social", "youtube", "linkedin", "twitter"], canonical: "Social Media" },
   { match: ["referral", "refer", "partner", "broker"], canonical: "Referral" },
   {
     match: ["website", "web", "landing", "greencounty", "alokadevelopers"],

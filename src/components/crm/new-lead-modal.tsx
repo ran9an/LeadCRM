@@ -27,6 +27,7 @@ const SOURCES: LeadSource[] = [
   "Referral",
   "Website",
   "WhatsApp",
+  "Social Media",
   "Meta Ads",
   "Google Ads",
   "Housing.com",

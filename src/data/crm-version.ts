@@ -8,10 +8,37 @@ export interface CrmChangelogEntry {
   }[];
 }
 
-export const CRM_VERSION = "v2.7.0";
-export const CRM_RELEASE_DATE = "Dec 30, 2026";
+export const CRM_VERSION = "v2.8.0";
+export const CRM_RELEASE_DATE = "Dec 31, 2026";
 
 export const CRM_CHANGELOG: CrmChangelogEntry[] = [
+  {
+    version: "v2.8.0",
+    date: "Dec 31, 2026",
+    title: "Centralized Settings Hub, Cleaner Sidebar & Social/Referral Webhooks",
+    highlights: [
+      {
+        type: "new",
+        text: "Added a centered Settings Hub modal (CrmSettingsModal) with a grouped inner sidebar rail containing General, Profile & Security, Appearance, Connections, Integrations, Meta CAPI, Project Routing, Webhook Logs, and Updates & About.",
+      },
+      {
+        type: "new",
+        text: "Added Social Media lead source support (icon, filters, import & manual-entry mapping) and dedicated /api/webhooks/social and /api/webhooks/referral webhook endpoints.",
+      },
+      {
+        type: "new",
+        text: "Added status filter pills, search, and error count badges to Webhook Ingestion Logs inside Settings.",
+      },
+      {
+        type: "improved",
+        text: "Moved Lead Sources and the bottom-corner version pill out of the primary sidebar so daily navigation stays focused; #sources and #settings/<tab> deep-links open directly into the Settings Hub.",
+      },
+      {
+        type: "improved",
+        text: "Refactored LeadSourcesPanel into modular tab components under src/components/crm/settings/ and kept LeadSourcesPanel as a thin backwards-compatible wrapper.",
+      },
+    ],
+  },
   {
     version: "v2.7.0",
     date: "Dec 30, 2026",

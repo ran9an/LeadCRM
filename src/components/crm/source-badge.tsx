@@ -26,6 +26,9 @@ export function resolveCanonicalSource(source: string): LeadSource | null {
   if (lower.includes("magicbrick")) return "Magicbricks";
   if (lower.includes("99acres") || lower.includes("99 acres")) return "99acres";
   if (lower.includes("whatsapp") || lower === "openwa") return "WhatsApp";
+  if (lower.includes("social") || lower.includes("youtube") || lower.includes("linkedin") || lower.includes("twitter")) {
+    return "Social Media";
+  }
   if (lower.includes("referral") || lower.includes("broker") || lower.includes("walk")) return "Referral";
   if (lower.includes("website") || lower.includes("web") || lower.includes("alokadevelopers")) return "Website";
   return null;
@@ -181,6 +184,22 @@ export function SourceLogo({
           <circle cx="12" cy="12" r="8.75" stroke="#0D9488" strokeWidth="2" />
           <ellipse cx="12" cy="12" rx="3.9" ry="8.75" stroke="#0D9488" strokeWidth="1.7" />
           <path d="M3.7 9.4h16.6M3.7 14.6h16.6" stroke="#0D9488" strokeWidth="1.7" />
+        </svg>
+      );
+
+    case "Social Media":
+      return (
+        <svg viewBox="0 0 24 24" className={svgClass} aria-hidden="true" fill="none">
+          <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#9333EA" />
+          <path
+            d="M7.5 10.2C7.5 8.98 8.5 8 9.75 8h4.5c1.25 0 2.25.98 2.25 2.2v2.9c0 1.22-1 2.2-2.25 2.2H11.2L8.4 17.5v-2.2h-.9"
+            stroke="#FFFFFF"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="10.2" cy="11.65" r="0.9" fill="#FFFFFF" />
+          <circle cx="13.8" cy="11.65" r="0.9" fill="#FFFFFF" />
         </svg>
       );
 

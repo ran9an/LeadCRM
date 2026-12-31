@@ -19,6 +19,7 @@ export type LeadSource =
   | "99acres"
   | "Website"
   | "WhatsApp"
+  | "Social Media"
   | "Referral";
 
 export type QualificationStatus = "Hot" | "Warm" | "Cold" | "Junk" | "Pending";
@@ -491,6 +492,7 @@ export const SOURCE_CONFIG: Record<LeadSource, ChipColor> = {
   "99acres": "cyan",
   Website: "lime",
   WhatsApp: "lime",
+  "Social Media": "purple",
   Referral: "yellow",
 };
 

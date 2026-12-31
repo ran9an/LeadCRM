@@ -54,6 +54,7 @@ const SOURCES: ("All" | LeadSource)[] = [
   "99acres",
   "Website",
   "WhatsApp",
+  "Social Media",
   "Referral",
 ];
 

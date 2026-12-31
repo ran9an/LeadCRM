@@ -32,6 +32,7 @@ import {
 const SOURCES: LeadSource[] = [
   "Website",
   "WhatsApp",
+  "Social Media",
   "Meta Ads",
   "Google Ads",
   "Magicbricks",
@@ -103,6 +104,7 @@ function normalizeSource(raw: string, fallback: LeadSource): LeadSource {
   if (lower.includes("99")) return "99acres";
   if (lower.includes("housing")) return "Housing.com";
   if (lower.includes("whatsapp") || lower.includes("wa")) return "WhatsApp";
+  if (lower.includes("social") || lower.includes("youtube") || lower.includes("linkedin") || lower.includes("twitter")) return "Social Media";
   if (lower.includes("ref")) return "Referral";
   if (lower.includes("web")) return "Website";
   return fallback;
